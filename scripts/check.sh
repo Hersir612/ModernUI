@@ -27,11 +27,14 @@ fi
 fail=0
 total=${#files[@]}
 for f in "${files[@]}"; do
-    # `luajit -bl FILE /dev/null` produces a bytecode listing, but more importantly
+    # `luajit -bl FILE` produces a bytecode listing, but more importantly
     # parses + compiles the file. Any syntax error hits stderr and returns nonzero.
-    if ! err=$(luajit -bl "$f" /dev/null 2>&1 >/dev/null); then
+    if ! listing=$(luajit -bl "$f" 2>&1); then
         printf '  \033[31mFAIL\033[0m  %s\n' "$f"
-        echo "$err" | sed 's/^/        /'
+        echo "$listing" | sed 's/^/        /'
+        fail=$((fail + 1))
+    elif [[ $f == *src/ModernUI/Scripts/* ]] && grep -Eq '(GGET|TGETS|KSTR).*; "x?pcall"$' <<<"$listing"; then
+        echo "E.1: forbidden protected call in $f"
         fail=$((fail + 1))
     fi
 done

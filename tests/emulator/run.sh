@@ -42,7 +42,7 @@ run_case() {
         --check-frames --failure-screenshot "$out/$name.png" --json "$@" \
         >"$report" 2>"$out/$name.stderr" &&
         jq -e '.test.passed and .exitCode == 0 and .scriptsMissing == 0 and
-            ([.loadErrors[], .handlerErrors[], .layout.issues[]] | length == 0)' "$report" >/dev/null; then
+            ([.policyErrors[]?, .loadErrors[], .handlerErrors[], .layout.issues[]] | length == 0)' "$report" >/dev/null; then
         echo "PASS $name"
     else
         status=1
@@ -50,7 +50,7 @@ run_case() {
             echo "FAIL $name"
             cat "$out/$name.stderr"
             jq -c '.test.loadError // empty, (.test.stages[]? | select(.status != "passed")),
-                .layout.issues[]?, .loadErrors[]?, .handlerErrors[]?' "$report" || true
+                .layout.issues[]?, .policyErrors[]?, .loadErrors[]?, .handlerErrors[]?' "$report" || true
         } | tee -a "$out/failures.log" >&2
     fi
 }
