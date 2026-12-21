@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- The overflow strip of the bag window (Scripts/BagsView.lua): the cells of
+     the overflow bag under their title, shown only while it holds something.
+     Placed and sized from Lua, under the grid and above the footer. -->
+<WidgetPanel>
+	<Name>BagsOverflow</Name>
+	<Priority>40</Priority>
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>600</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>60</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

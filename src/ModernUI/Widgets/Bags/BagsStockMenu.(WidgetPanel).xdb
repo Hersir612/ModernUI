@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Clone template: the menu of the sort's options (BagsStock.lua) - a child
+     of the stock window, under the button that opens it, so it stands over
+     the window and moves with it. Its own colour is the rim, the fill lies a
+     pixel inside; it takes the clicks that miss its rows. The rows
+     (BagsStockCheck of the theme) are cloned into it; placed and sized from
+     Lua. -->
+<WidgetPanel>
+	<Name>BagsStockMenu</Name>
+	<Priority>300</Priority>
+	<Children>
+		<Item href="BagsStockMenuFill.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>260</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>80</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+</WidgetPanel>

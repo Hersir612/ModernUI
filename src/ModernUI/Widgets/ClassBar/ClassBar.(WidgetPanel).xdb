@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>ClassBar</Name>
+	<Priority>200</Priority>
+	<Children>
+		<Item href="ClassBarChrome.(WidgetPanel).xdb" />
+		<Item href="ClassBarLine.(WidgetTextView).xdb" />
+		<Item href="ClassBarPip.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW_ABS</Align><Pos>750</Pos><HighPos>0</HighPos><Size>300</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW_ABS</Align><Pos>22</Pos><HighPos>0</HighPos><Size>22</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+	<reactionOnPointing>mui_classbar_hover</reactionOnPointing>
+</WidgetPanel>
+

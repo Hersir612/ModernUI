@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>GroupFrameAccent</Name>
+	<Priority>5</Priority>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><Size>2</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><Size>20</Size></Y>
+	</Placement>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Visible>false</Visible>
+	<TransparentInput>true</TransparentInput>
+</WidgetPanel>

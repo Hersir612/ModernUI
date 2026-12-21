@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- The bag window (Scripts/BagsView.lua). No close button: it mirrors the stock
+     bag, which the bag key and Esc open and close. BagSlot and BagSectionTitle
+     are clone templates; the search edit line is cloned into BagsSearch. Width
+     and height are set from Lua (bagsWidth, the grid). -->
+<WidgetPanel>
+	<Name>BagsFrame</Name>
+	<Priority>9000</Priority>
+	<Children>
+		<Item href="BagsTitle.(WidgetTextView).xdb" />
+		<Item href="BagsSearchLabel.(WidgetTextView).xdb" />
+		<Item href="BagsSearch.(WidgetPanel).xdb" />
+		<Item href="BagsSortBtn.(WidgetButton).xdb" />
+		<Item href="BagsMoney.(WidgetTextView).xdb" />
+		<Item href="BagSectionTitle.(WidgetTextView).xdb" />
+		<Item href="BagSlot.(WidgetButton).xdb" />
+		<Item href="BagsOverflow.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="../ConfigForm/Texture/MainFrame.(WidgetLayerTiledTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>700</Pos><HighPos>0</HighPos><Size>600</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>160</Pos><HighPos>0</HighPos><Size>400</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

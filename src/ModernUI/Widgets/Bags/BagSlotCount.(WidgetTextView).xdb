@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetTextView>
+	<Name>BagSlotCount</Name>
+	<Priority>10</Priority>
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_BOTH</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>1</Pos><HighPos>2</HighPos><Size>0</Size></X>
+		<Y><Align>WIDGET_ALIGN_HIGH</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>1</HighPos><Size>12</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<FormatFileRef href="BagSlotCount.txt" />
+	<TextStyle>
+		<wrapText>false</wrapText>
+		<ellipsis>false</ellipsis>
+		<Align>ALIGNY_MIDDLE</Align>
+	</TextStyle>
+</WidgetTextView>

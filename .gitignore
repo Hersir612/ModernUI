@@ -1,0 +1,27 @@
+# Allods modding documentation — внешний архив, не версионируется
+ModdingDocuments.zip
+
+# Локальные настройки клиента / профили
+*.scs
+
+/dist/
+
+# Системный мусор
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# Build/extract artefacts
+extracted/
+uploads/
+
+# Python bytecode from the helper scripts
+__pycache__/
+*.pyc
+/tests/emulator/reports/

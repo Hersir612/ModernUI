@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- HP bar chrome: colourable background panel + the shared BarFill child
+     (WIDGET_ALIGN_LOW + explicit X size — resize-effect eligible). -->
+<WidgetPanel>
+	<Name>NpBar</Name>
+	<Priority>1</Priority>
+	<Children>
+		<Item href="../Common/BarFill.(WidgetPanel).xdb" />
+		<Item href="NpCutawayFill.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_BOTH</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>2</Pos><HighPos>2</HighPos><Size>0</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>38</Pos><HighPos>0</HighPos><Size>12</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>true</clipContent>
+</WidgetPanel>

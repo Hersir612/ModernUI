@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>MinimapMapLayer</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="MinimapPOIDot.(WidgetPanel).xdb" />
+		<Item href="MinimapPartyDot.(WidgetPanel).xdb" />
+		<Item href="MinimapSosDot.(WidgetPanel).xdb" />
+		<Item href="MinimapSpouseDot.(WidgetPanel).xdb" />
+		<Item href="MinimapQuestDot.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>200</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>192</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

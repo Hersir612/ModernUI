@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetTextView>
+	<Name>InspectItemNameP</Name>
+	<Priority>20</Priority>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>40</Pos><HighPos>0</HighPos><Size>170</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>38</Size></Y>
+	</Placement>
+	<TransparentInput>true</TransparentInput>
+	<FormatFileRef href="InspectItemName.txt" />
+	<TextStyle><wrapText>true</wrapText><ellipsis>true</ellipsis><Align>ALIGNY_MIDDLE</Align></TextStyle>
+</WidgetTextView>

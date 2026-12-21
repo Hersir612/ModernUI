@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>InspectItemRow</Name>
+	<Priority>10</Priority>
+	<Children>
+		<Item href="InspectItemIconP.(WidgetPanel).xdb" />
+		<Item href="InspectItemNameP.(WidgetTextView).xdb" />
+		<Item href="InspectItemIconT.(WidgetPanel).xdb" />
+		<Item href="InspectItemNameT.(WidgetTextView).xdb" />
+	</Children>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>422</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>38</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+</WidgetPanel>

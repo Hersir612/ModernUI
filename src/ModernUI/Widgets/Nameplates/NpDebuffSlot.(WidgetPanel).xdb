@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- One debuff icon (16x16) in the row above the name. Clone template: the
+     hidden original stays in the plate, makePlate clones NP_DEBUFF_MAX of
+     them. SimpleTexture layer (no 9-slice Layout) so SetBackgroundTexture
+     shows the buff icon unchopped. -->
+<WidgetPanel>
+	<Name>NpDebuffSlot</Name>
+	<Priority>1</Priority>
+	<Children>
+		<Item href="../BuffTooltip/BuffStackText.(WidgetTextView).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>16</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>16</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

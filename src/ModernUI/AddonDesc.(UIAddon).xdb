@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<UIAddon>
+	<Name>ModernUI</Name>
+	<AutoStart>true</AutoStart>
+	<userAddonInfo>
+		<author>Hersir</author>
+		<version>dev</version>
+		<apiVersion>-1</apiVersion>
+	</userAddonInfo>
+	<Form href="Widgets/MainForm.(WidgetForm).xdb" />
+	<ScriptFileRefs>
+		<Item href="Scripts/Libs/LibDnD.lua" />
+		<!-- LibAce-Allods (vendored; Scripts/Libs/Ace). ModernUI subset:
+		     AceComm/AceTab/AceHook omitted. AceGUI draws the /mui dialog (ACD
+		     default provider) and the addon's own settings windows (AceWin.lua). -->
+		<Item href="Scripts/Libs/Ace/LibStub/LibStub.lua" />
+		<Item href="Scripts/Libs/Ace/AceCore-3.0/AceCore-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/CallbackHandler-1.0/CallbackHandler-1.0.lua" />
+		<Item href="Scripts/Libs/Ace/LibSharedMedia-3.0/LibSharedMedia-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceTimer-3.0/AceTimer-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceEvent-3.0/AceEvent-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceBucket-3.0/AceBucket-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceConsole-3.0/AceConsole-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceLocale-3.0/AceLocale-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceSerializer-3.0/AceSerializer-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceDB-3.0/AceDB-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceConfigRegistry-3.0/AceConfigRegistry-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceConfigCmd-3.0/AceConfigCmd-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceConfigDialog-Allods/AceConfigDialog-Allods.lua" />
+		<Item href="Scripts/Libs/Ace/AceConfig-3.0/AceConfig-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/AceDBOptions-3.0/AceDBOptions-3.0.lua" />
+		<Item href="Scripts/Libs/Ace/LibAceConfigHelper/LibAceConfigHelper.lua" />
+		<Item href="Scripts/Libs/Ace/AceAddon-3.0/AceAddon-3.0.lua" />
+		<!-- AceGUI-Allods (programmatic UI toolkit; backend last) -->
+		<Item href="Scripts/Libs/Ace/AceGUI-Allods/AceGUI-Allods.lua" />
+		<Item href="Scripts/Libs/Ace/AceGUI-Allods/AceGUI-Allods-Widgets.lua" />
+		<Item href="Scripts/Libs/Ace/AceGUI-Allods/AceGUI-Allods-Factory.lua" />
+		<Item href="Scripts/Libs/Ace/AceGUI-Allods/AceGUI-Allods-Backend.lua" />
+		<!-- oUF-Allods (unit-frame framework; rides AceEvent v2 claims) -->
+		<Item href="Scripts/Libs/oUF-Allods/oUF-Allods.lua" />
+		<Item href="Scripts/Libs/oUF-Allods/elements/health.lua" />
+		<Item href="Scripts/Libs/oUF-Allods/elements/power.lua" />
+		<Item href="Scripts/Libs/oUF-Allods/elements/castbar.lua" />
+		<Item href="Scripts/Libs/oUF-Allods/elements/auras.lua" />
+		<Item href="Scripts/Libs/oUF-Allods/elements/tags.lua" />
+		<Item href="Scripts/Core.lua" />
+		<Item href="Scripts/Utils.lua" />
+		<Item href="Scripts/Locales.lua" />
+		<Item href="Scripts/Locales/rus.lua" />
+		<Item href="Scripts/Locales/eng.lua" />
+		<Item href="Scripts/Globals.lua" />
+		<Item href="Scripts/Perf.lua" />
+		<Item href="Scripts/Palette.lua" />
+		<Item href="Scripts/Settings.lua" />
+		<Item href="Scripts/Fonts.lua" />
+		<Item href="Scripts/UnitInfo.lua" />
+		<Item href="Scripts/PE.lua" />
+		<Item href="Scripts/Monitor.lua" />
+		<Item href="Scripts/Bars.lua" />
+		<Item href="Scripts/Esc.lua" />
+		<Item href="Scripts/WidgetPool.lua" />
+		<Item href="Scripts/Roster.lua" />
+		<Item href="Scripts/AceWin.lua" />
+		<!-- The hand-rolled primitives: buttons, the count slider and the search field of the bag window. -->
+		<Item href="Scripts/UI.lua" />
+		<Item href="Scripts/BuffSlots.lua" />
+		<Item href="Scripts/Player.lua" />
+		<Item href="Scripts/Frames.lua" />
+		<Item href="Scripts/Cast.lua" />
+		<Item href="Scripts/Portrait.lua" />
+		<Item href="Scripts/CastIcon.lua" />
+		<Item href="Scripts/PlateDecor.lua" />
+		<Item href="Scripts/PlateAuras.lua" />
+		<Item href="Scripts/PlateRules.lua" />
+		<Item href="Scripts/Nameplates.lua" />
+		<Item href="Scripts/Libs/LibMovers/LibMovers-Allods.lua" />
+		<Item href="Scripts/Libs/LibMovers/AceView.lua" />
+		<Item href="Scripts/Fixators.lua" />
+		<Item href="Scripts/ClassBar.lua" />
+		<Item href="Scripts/BardBuffs.lua" />
+		<Item href="Scripts/GroupSlot.lua" />
+		<Item href="Scripts/GroupTools.lua" />
+		<Item href="Scripts/GroupClicks.lua" />
+		<Item href="Scripts/RaidMove.lua" />
+		<Item href="Scripts/Party.lua" />
+		<Item href="Scripts/Raid.lua" />
+		<Item href="Scripts/ReadyCheck.lua" />
+		<Item href="Scripts/PvpFlag.lua" />
+		<Item href="Scripts/AuraBars.lua" />
+		<Item href="Scripts/AuraListEditor.lua" />
+		<Item href="Scripts/Libs/LibGS.lua" />
+		<Item href="Scripts/InspectModel.lua" />
+		<Item href="Scripts/Inspect.lua" />
+		<Item href="Scripts/TargetInfoLine.lua" />
+		<Item href="Scripts/Minimap.lua" />
+		<Item href="Scripts/UnitMenu.lua" />
+		<Item href="Scripts/Profiles.lua" />
+		<Item href="Scripts/Install.lua" />
+		<Item href="Scripts/ConfigForm.lua" />
+		<Item href="Scripts/DataBars.lua" />
+		<Item href="Scripts/CustomTexts.lua" />
+		<Item href="Scripts/UniverseImport.lua" />
+		<Item href="Scripts/ProfileShare.lua" />
+		<Item href="Scripts/DataTexts.lua" />
+		<Item href="Scripts/AuraWatch.lua" />
+		<Item href="Scripts/DispelHighlight.lua" />
+		<Item href="Scripts/BagsModel.lua" />
+		<Item href="Scripts/Bags.lua" />
+		<Item href="Scripts/BagsView.lua" />
+		<Item href="Scripts/BagsStock.lua" />
+		<Item href="Scripts/BagsProbe.lua" />
+		<Item href="Scripts/TestMode.lua" />
+		<Item href="Scripts/Stock.lua" />
+		<Item href="Scripts/Diagnostics.lua" />
+		<Item href="Scripts/Scheduler.lua" />
+		<Item href="Scripts/UnitFrames.lua" />
+		<Item href="Scripts/Group.lua" />
+		<Item href="Scripts/Panels.lua" />
+		<Item href="Scripts/Interface.lua" />
+		<Item href="Scripts/MinimapStock.lua" />
+		<Item href="Scripts/MinimapProbe.lua" />
+		<Item href="Scripts/Init.lua" />
+	</ScriptFileRefs>
+	<!-- Nameplate marks. The client keeps its own lists to itself (measured in
+	     game: none of QuestIcons / OvertipMarks / DetectorIcons resolves for an
+	     addon), so the art rides along and this group is how Lua asks for it by
+	     the client's own name — see scripts/extract-stock-marks.py. -->
+	<texturesGroups>
+		<Item>
+			<groupName>marks</groupName>
+			<textures href="Widgets/Nameplates/Texture/StockMarks.(UIRelatedTextures).xdb#xpointer(/UIRelatedTextures)"/>
+		</Item>
+	</texturesGroups>
+</UIAddon>

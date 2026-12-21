@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>PlayerHPBar</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="../Common/BarFill.(WidgetPanel).xdb" />
+		<Item href="../Common/AbsorbFill.(WidgetPanel).xdb" />
+		<Item href="../Common/BarText.(WidgetTextView).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X>
+			<Align>WIDGET_ALIGN_LOW</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>0</Pos>
+			<HighPos>0</HighPos>
+			<Size>300</Size>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_LOW</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>24</Pos>
+			<HighPos>0</HighPos>
+			<Size>18</Size>
+		</Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>true</clipContent>
+	<reactionOnPointing>mui_player_hp_hover</reactionOnPointing>
+</WidgetPanel>

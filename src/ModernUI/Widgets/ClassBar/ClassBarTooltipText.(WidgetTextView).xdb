@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetTextView>
+	<Name>ClassBarTooltipText</Name>
+	<Priority>10</Priority>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_BOTH</Align><Pos>22</Pos><HighPos>22</HighPos><Size>0</Size></X>
+		<Y><Align>WIDGET_ALIGN_BOTH</Align><Pos>16</Pos><HighPos>16</HighPos><Size>0</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<FormatFileRef href="ClassBarTooltip.txt" />
+	<TextStyle>
+		<multiline>true</multiline>
+		<wrapText>true</wrapText>
+		<ellipsis>false</ellipsis>
+		<Align>ALIGNY_TOP</Align>
+	</TextStyle>
+</WidgetTextView>

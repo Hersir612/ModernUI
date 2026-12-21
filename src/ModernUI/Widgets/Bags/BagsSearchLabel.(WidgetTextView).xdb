@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetTextView>
+	<Name>BagsSearchLabel</Name>
+	<Priority>50</Priority>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_HIGH</Align><Pos>0</Pos><HighPos>280</HighPos><Size>60</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>4</Pos><HighPos>0</HighPos><Size>22</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<FormatFileRef href="BagsSearchLabel.txt" />
+	<TextStyle><wrapText>false</wrapText><ellipsis>true</ellipsis><Align>ALIGNY_MIDDLE</Align></TextStyle>
+</WidgetTextView>

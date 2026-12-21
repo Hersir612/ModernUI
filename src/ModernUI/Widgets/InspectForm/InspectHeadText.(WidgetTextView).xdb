@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetTextView>
+	<Name>InspectHeadText</Name>
+	<Priority>20</Priority>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>422</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>24</Size></Y>
+	</Placement>
+	<TransparentInput>true</TransparentInput>
+	<FormatFileRef href="../AceGUI/AceGUITitle.txt" />
+	<TextStyle><wrapText>false</wrapText><ellipsis>true</ellipsis><Align>ALIGNY_MIDDLE</Align></TextStyle>
+</WidgetTextView>

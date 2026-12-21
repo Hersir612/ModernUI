@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Single-row data-text strip (ElvUI DataTexts, lean form): one BarText line
+     "FPS:60 | 12:34:56 | 123, 456" composed from three configurable slots.
+     Draggable via LibDnD in fixators mode (FramesLock), hidden on Alt+Z. -->
+<WidgetPanel>
+	<Name>DataTextsPanel</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="../Common/BarText.(WidgetTextView).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>760</Pos><HighPos>0</HighPos><Size>400</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>1004</Pos><HighPos>0</HighPos><Size>16</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

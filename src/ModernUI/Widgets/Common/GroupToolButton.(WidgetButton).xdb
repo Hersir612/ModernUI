@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetButton>
+	<Name>GroupToolButton</Name>
+	<Priority>60</Priority>
+	<Children>
+		<Item href="Tools/Ready.(WidgetPanel).xdb" />
+		<Item href="Tools/Consumables.(WidgetPanel).xdb" />
+	</Children>
+	<reactionOnPointing>mui_group_tool_hover</reactionOnPointing>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>75</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>-26</Pos><HighPos>0</HighPos><Size>26</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<TextTag>button_label</TextTag>
+	<TextStyle>
+		<ellipsis>true</ellipsis>
+		<Align>ALIGNY_MIDDLE</Align>
+	</TextStyle>
+	<Variants>
+		<Item>
+			<LayerHighlight href="../UnitMenu/Texture/ButtonHighlight.(WidgetLayerTiledTexture).xdb#xpointer(/WidgetLayerSimpleTexture)" />
+			<Reaction>mui_group_tool</Reaction>
+			<ReactionOnUp>true</ReactionOnUp>
+			<TextFileRef href="MuiBtnFormat.txt" />
+			<StateNormal>
+				<FormatFileRef href="MuiBtnFormat.txt" />
+			</StateNormal>
+		</Item>
+	</Variants>
+</WidgetButton>

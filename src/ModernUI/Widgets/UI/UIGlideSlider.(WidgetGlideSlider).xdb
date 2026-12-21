@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetGlideSlider>
+	<Name>UIGlideSlider</Name>
+	<Priority>8</Priority>
+	<BackLayer href="UISliderTrack.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<X>
+			<Align>WIDGET_ALIGN_BOTH</Align>
+			<Pos>0</Pos>
+			<HighPos>0</HighPos>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_BOTH</Align>
+			<Pos>18</Pos>
+			<HighPos>18</HighPos>
+		</Y>
+	</Placement>
+	<Visible>true</Visible>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<IgnoreDblClick>true</IgnoreDblClick>
+	<sliderButton href="UIScrollThumb.(WidgetButton).xdb" />
+	<moveArrangement>WIDGETS_ARRANGEMENT_T2B</moveArrangement>
+	<reactionChanged />
+	<discreteStep>16</discreteStep>
+</WidgetGlideSlider>

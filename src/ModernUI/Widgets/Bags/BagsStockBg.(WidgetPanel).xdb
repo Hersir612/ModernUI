@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Our background for the stock bag window (BagsStock.lua): moved into that
+     window as its child, stretched under everything in it. It also carries
+     the templates of what else that script puts into the stock window, all
+     hidden: the quality rim of a slot (BagSlotRim), our title, our sort
+     button, the search label, our money line and our faces of the close
+     button and the tabs. -->
+<WidgetPanel>
+	<Name>BagsStockBg</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="BagSlotRim.(WidgetPanel).xdb" />
+		<Item href="BagsStockBankBg.(WidgetPanel).xdb" />
+		<Item href="BagsStockDrag.(WidgetPanel).xdb" />
+		<Item href="BagsStockSlotBg.(WidgetPanel).xdb" />
+		<Item href="BagsStockMenu.(WidgetPanel).xdb" />
+		<Item href="BagsStockCheck.(WidgetButton).xdb" />
+		<Item href="BagsStockCheck_ElvUI.(WidgetButton).xdb" />
+		<Item href="BagsStockCheck_Classic.(WidgetButton).xdb" />
+		<Item href="BagsStockTitle.(WidgetTextView).xdb" />
+		<Item href="BagsStockTitle_ElvUI.(WidgetTextView).xdb" />
+		<Item href="BagsStockTitle_Classic.(WidgetTextView).xdb" />
+		<Item href="BagsStockClose.(WidgetPanel).xdb" />
+		<Item href="BagsStockClose_ElvUI.(WidgetPanel).xdb" />
+		<Item href="BagsStockClose_Classic.(WidgetPanel).xdb" />
+		<Item href="BagsStockSortBtn.(WidgetButton).xdb" />
+		<Item href="BagsStockSortBtn_ElvUI.(WidgetButton).xdb" />
+		<Item href="BagsStockSortBtn_Classic.(WidgetButton).xdb" />
+		<Item href="BagsStockSortOpt.(WidgetButton).xdb" />
+		<Item href="BagsStockSortOpt_ElvUI.(WidgetButton).xdb" />
+		<Item href="BagsStockSortOpt_Classic.(WidgetButton).xdb" />
+		<Item href="BagsStockSearchLabel.(WidgetTextView).xdb" />
+		<Item href="BagsStockSearchLabel_ElvUI.(WidgetTextView).xdb" />
+		<Item href="BagsStockSearchLabel_Classic.(WidgetTextView).xdb" />
+		<Item href="BagsStockTab.(WidgetPanel).xdb" />
+		<Item href="BagsStockTab_ElvUI.(WidgetPanel).xdb" />
+		<Item href="BagsStockTab_Classic.(WidgetPanel).xdb" />
+		<Item href="BagsStockMoney.(WidgetPanel).xdb" />
+		<Item href="BagsStockMoney_ElvUI.(WidgetPanel).xdb" />
+		<Item href="BagsStockMoney_Classic.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_BOTH</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>0</Size></X>
+		<Y><Align>WIDGET_ALIGN_BOTH</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>0</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+</WidgetPanel>

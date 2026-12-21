@@ -1,0 +1,15 @@
+Vendored from oUF-Allods
+  repo:   oUF-Allods
+  commit: 829e1f6 (tag v1.1.0)
+  date:   2026-11-22
+  via:    oUF-Allods/scripts/sync-into.sh (library files only, no tests/docs)
+
+History note: the no-pcall migration (safeCall removal, Jul 12) was first
+done HERE in the vendored copy and back-ported to the library repo as part
+of v1.0.0 — since that release the library is canonical again.
+
+Rule: do NOT edit these files in place. Change oUF-Allods, run its
+sync-into.sh at this directory, and update the pin above.
+Runtime deps (load before, see ScriptFileRefs): LibAce-Allods with
+AceCore-3.0 >= v2.0.0 (no safeCall), AceEvent-3.0 MINOR >= 2,
+AceTimer-3.0 MINOR >= 2.

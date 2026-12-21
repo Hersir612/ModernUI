@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetButton>
+	<Header>
+		<Prototype href="/Mods/SampleCommon/Button/ButtonRegular.Prototype.(WidgetButton).xdb" />
+	</Header>
+	<Name>MinimapZoomIn</Name>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>178</Pos><HighPos>0</HighPos><Size>16</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>194</Pos><HighPos>0</HighPos><Size>16</Size></Y>
+	</Placement>
+	<Variants>
+		<Item>
+			<Reaction>mui_minimap_zoom_zoomin</Reaction>
+			<ReactionOnUp>true</ReactionOnUp>
+		</Item>
+	</Variants>
+</WidgetButton>

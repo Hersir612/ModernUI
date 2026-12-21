@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetTextView>
+	<Name>BagsMoney</Name>
+	<Priority>50</Priority>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_BOTH</Align><Pos>10</Pos><HighPos>10</HighPos><Size>0</Size></X>
+		<Y><Align>WIDGET_ALIGN_HIGH</Align><Pos>0</Pos><HighPos>4</HighPos><Size>18</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<FormatFileRef href="BagsMoney.txt" />
+	<TextStyle><wrapText>false</wrapText><ellipsis>true</ellipsis><Align>ALIGNY_MIDDLE</Align></TextStyle>
+</WidgetTextView>

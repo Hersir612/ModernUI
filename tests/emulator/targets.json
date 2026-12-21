@@ -1,0 +1,11 @@
+{
+  "steps":[
+    {"atMs":1200,"do":"target","target":"Wolf"},
+    {"atMs":1400,"do":"mana","source":"avatar","target":"avatar","amount":-250},
+    {"atMs":1500,"do":"buff-add","target":"Wolf","source":"avatar","sysName":"Slow","buffName":"Slow","positive":false,"durationMs":5000},
+    {"atMs":1600,"do":"cast","source":"Wolf","ability":"Howl","durationMs":5000},
+    {"atMs":2300,"do":"target","target":"Bear"},
+    {"atMs":2450,"do":"mana","source":"avatar","target":"Bear","amount":-20},
+    {"atMs":2600,"do":"despawn","target":"Wolf"}
+  ]
+}

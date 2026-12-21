@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>RaidGroup</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="../Common/GroupToolButton.(WidgetButton).xdb" />
+		<Item href="RaidSlot.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>200</Pos><HighPos>0</HighPos><Size>548</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>500</Pos><HighPos>0</HighPos><Size>240</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+	<forceReactionOnPointing>mui_group_hover</forceReactionOnPointing>
+	<clipContent>false</clipContent>
+</WidgetPanel>

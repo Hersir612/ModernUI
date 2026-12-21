@@ -1,0 +1,13 @@
+Vendored from LibAce-Allods
+  repo:   LibAce-Allods
+  commit: f6622218ace5d588655bc7c7eaea874c773e6aa5 (tag v2.2.2)
+  subset: 22 Lua files, 527 AceGUI resource files
+  date:   2026-12-13
+
+Copy the loaded Lua subset byte-for-byte. Fix upstream first, then resync.
+
+Subset note: AceGUI-Allods ships its 4 lua files here; the /mui dialog runs
+via ACD's default AceGUI provider. XDB templates live in Widgets/AceGUI/ —
+kept in lockstep by copying LibAce Libs/AceGUI-Allods/Widgets on every resync
+(the copy inside Scripts/Libs is pruned; the backend resolves resources from
+the addon's Widgets/ tree). Omitted libs: AceComm, AceTab, AceHook.

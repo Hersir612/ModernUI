@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetButton>
+	<Name>PlayerGroup</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="../Common/Portrait.(WidgetPanel).xdb" />
+		<Item href="../Common/Portrait3D.(WidgetControl3D).xdb" />
+		<Item href="PlayerName.(WidgetTextView).xdb" />
+		<Item href="../Common/StatusSquare.(WidgetPanel).xdb" />
+		<Item href="PlayerHPBar.(WidgetPanel).xdb" />
+		<Item href="PlayerResolveBar.(WidgetPanel).xdb" />
+		<Item href="CombatIcon.(WidgetTextView).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X>
+			<Align>WIDGET_ALIGN_LOW_ABS</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>50</Pos>
+			<HighPos>0</HighPos>
+			<Size>300</Size>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_LOW_ABS</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>50</Pos>
+			<HighPos>0</HighPos>
+			<Size>60</Size>
+		</Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+	<reactionOnPointing>hover_player_group</reactionOnPointing>
+	<IgnoreDblClick>false</IgnoreDblClick>
+	<Variants>
+		<Item>
+			<Reaction>mui_unit_lmb</Reaction>
+			<ReactionRightClick>mui_unit_rmb</ReactionRightClick>
+			<ReactionOnUp>true</ReactionOnUp>
+		</Item>
+	</Variants>
+	<useDefaultSounds>false</useDefaultSounds>
+</WidgetButton>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>PlayerAuraBars</Name>
+	<Priority>200</Priority>
+	<Children>
+		<Item href="AuraBar.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>396</Pos><HighPos>0</HighPos><Size>200</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>200</Pos><HighPos>0</HighPos><Size>200</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

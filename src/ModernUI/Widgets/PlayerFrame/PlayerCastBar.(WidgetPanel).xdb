@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>PlayerCastBar</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="../Common/BarFill.(WidgetPanel).xdb" />
+		<Item href="../Common/CastIcon.(WidgetPanel).xdb" />
+		<Item href="../Common/CastLatency.(WidgetPanel).xdb" />
+		<Item href="../Common/BarText.(WidgetTextView).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X>
+			<Align>WIDGET_ALIGN_LOW_ABS</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>50</Pos>
+			<HighPos>0</HighPos>
+			<Size>300</Size>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_LOW_ABS</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>118</Pos>
+			<HighPos>0</HighPos>
+			<Size>18</Size>
+		</Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>true</clipContent>
+</WidgetPanel>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetButton>
+	<Name>TargetGroup</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="../Common/Portrait.(WidgetPanel).xdb" />
+		<Item href="../Common/Portrait3D.(WidgetControl3D).xdb" />
+		<Item href="TargetName.(WidgetTextView).xdb" />
+		<Item href="TargetInfoLine.(WidgetTextView).xdb" />
+		<Item href="../Common/StatusSquare.(WidgetPanel).xdb" />
+		<Item href="TargetHPBar.(WidgetPanel).xdb" />
+		<Item href="TargetMPBar.(WidgetPanel).xdb" />
+		<Item href="TargetThreatEdgeTop.(WidgetPanel).xdb" />
+		<Item href="TargetThreatEdgeBottom.(WidgetPanel).xdb" />
+		<Item href="TargetThreatEdgeLeft.(WidgetPanel).xdb" />
+		<Item href="TargetThreatEdgeRight.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X>
+			<Align>WIDGET_ALIGN_LOW_ABS</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>400</Pos>
+			<HighPos>0</HighPos>
+			<Size>300</Size>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_LOW_ABS</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>50</Pos>
+			<HighPos>0</HighPos>
+			<Size>64</Size>
+		</Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+	<reactionOnPointing>hover_target_group</reactionOnPointing>
+	<IgnoreDblClick>false</IgnoreDblClick>
+	<Variants>
+		<Item>
+			<Reaction>mui_unit_lmb</Reaction>
+			<ReactionRightClick>mui_unit_rmb</ReactionRightClick>
+			<ReactionOnUp>true</ReactionOnUp>
+		</Item>
+	</Variants>
+	<useDefaultSounds>false</useDefaultSounds>
+</WidgetButton>

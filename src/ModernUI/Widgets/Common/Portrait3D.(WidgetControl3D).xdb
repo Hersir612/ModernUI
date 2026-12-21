@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetControl3D>
+	<Name>Portrait3D</Name>
+	<Priority>1</Priority>
+	<Children />
+	<BackLayer href="" />
+	<FrontLayer href="" />
+	<textureMask href="" />
+	<pickMask href="" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<sizingWidgets />
+		<X>
+			<Align>WIDGET_ALIGN_LOW</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>0</Pos>
+			<HighPos>0</HighPos>
+			<Size>56</Size>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_LOW</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>2</Pos>
+			<HighPos>0</HighPos>
+			<Size>56</Size>
+		</Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TabOrder>0</TabOrder>
+	<bindSections />
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<IgnoreDblClick>false</IgnoreDblClick>
+	<fade>1</fade>
+	<Reactions3D>
+		<leftMouseDown />
+		<leftMouseUp />
+		<leftMouseDblClick />
+		<rightMouseDown />
+		<rightMouseUp />
+		<rightMouseDblClick />
+		<pointingChanged />
+		<selfMousePosChanged />
+	</Reactions3D>
+	<sceneClearColor>false</sceneClearColor>
+</WidgetControl3D>

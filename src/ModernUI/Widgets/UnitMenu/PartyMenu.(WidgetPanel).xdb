@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>PartyMenu</Name>
+	<Priority>9700</Priority>
+	<Children>
+		<Item href="PartyMenuTitle.(WidgetTextView).xdb" />
+		<Item href="../Common/MenuBtn.(WidgetButton).xdb" />
+	</Children>
+	<BackLayer href="Texture/MenuTemplate.(WidgetLayerTiledTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>400</Pos><HighPos>0</HighPos><Size>220</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>200</Pos><HighPos>0</HighPos><Size>296</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

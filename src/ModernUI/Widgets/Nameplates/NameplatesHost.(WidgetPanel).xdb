@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Invisible zero-size anchor for nameplates: holds the Nameplate template
+     (clone source) and parents every live plate until/while it is attached to
+     a unit via object.AttachWidget3D (the engine drives on-screen placement
+     after attach, so the 2D position here is irrelevant). -->
+<WidgetPanel>
+	<Name>NameplatesHost</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="Nameplate.(WidgetPanel).xdb" />
+	</Children>
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>0</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>0</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Clone template: one cell per inventory slot (Scripts/BagsView.lua), after
+     Common/BuffSlot. The cell's own layer is the rim (SetBackgroundColor), the
+     icon sits one pixel inside it. The left button belongs to drag and drop
+     (the cell is DNDRegister'ed with the stock bag's id for its slot); its
+     click reaction only picks the target of an item used on another one. -->
+<WidgetButton>
+	<Name>BagSlot</Name>
+	<Priority>30</Priority>
+	<Children>
+		<Item href="BagSlotIcon.(WidgetPanel).xdb" />
+		<Item href="BagSlotGlow.(WidgetPanel).xdb" />
+		<Item href="BagSlotCount.(WidgetTextView).xdb" />
+		<Item href="BagSlotShade.(WidgetPanel).xdb" />
+		<Item href="BagSlotCd.(WidgetTextView).xdb" />
+		<Item href="BagSlotLevel.(WidgetTextView).xdb" />
+		<Item href="BagSlotTemp.(WidgetPanel).xdb" />
+		<Item href="BagSlotMark.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>34</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>34</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<IgnoreDblClick>false</IgnoreDblClick>
+	<reactionOnPointing>mui_bag_hover</reactionOnPointing>
+	<Variants>
+		<Item>
+			<Reaction>mui_bag_lmb</Reaction>
+			<ReactionRightClick>mui_bag_rmb</ReactionRightClick>
+			<ReactionOnUp>true</ReactionOnUp>
+		</Item>
+	</Variants>
+	<useDefaultSounds>false</useDefaultSounds>
+</WidgetButton>

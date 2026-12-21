@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- The bank window (Scripts/BagsView.lua). No close button: it mirrors the
+     stock bank window, which the banker and Esc open and close. Its cells are
+     clones of BagsFrame's BagSlot; the search box of the bag window dims this
+     grid too. Width and height are set from Lua (bankWidth, the grid). -->
+<WidgetPanel>
+	<Name>BankFrame</Name>
+	<Priority>9000</Priority>
+	<Children>
+		<Item href="BankTitle.(WidgetTextView).xdb" />
+		<Item href="BankSortBtn.(WidgetButton).xdb" />
+	</Children>
+	<BackLayer href="../ConfigForm/Texture/MainFrame.(WidgetLayerTiledTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>80</Pos><HighPos>0</HighPos><Size>800</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>160</Pos><HighPos>0</HighPos><Size>400</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Stock quest and service marks, copied out of the client by
+     scripts/extract-stock-marks.py. AddonDesc publishes this list as
+     the texture group "marks"; Nameplates.lua resolves an icon name
+     through it after the client's own lists decline. -->
+<UIRelatedTextures>
+	<Items>
+		<Item>
+			<name>QuestHighSoloCommon</name>
+			<textureItem href="Stock/QuestHighSoloCommon.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestHighPartyCommon</name>
+			<textureItem href="Stock/QuestHighPartyCommon.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestHighRaidCommon</name>
+			<textureItem href="Stock/QuestHighRaidCommon.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestHighSoloSecret</name>
+			<textureItem href="Stock/QuestHighSoloSecret.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestHighPartySecret</name>
+			<textureItem href="Stock/QuestHighPartySecret.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestHighRaidSecret</name>
+			<textureItem href="Stock/QuestHighRaidSecret.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestLowSoloCommon</name>
+			<textureItem href="Stock/QuestLowSoloCommon.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestLowPartyCommon</name>
+			<textureItem href="Stock/QuestLowPartyCommon.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestLowRaidCommon</name>
+			<textureItem href="Stock/QuestLowRaidCommon.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestLowSoloRepeatable</name>
+			<textureItem href="Stock/QuestLowSoloRepeatable.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestLowPartyRepeatable</name>
+			<textureItem href="Stock/QuestLowPartyRepeatable.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestLowRaidRepeatable</name>
+			<textureItem href="Stock/QuestLowRaidRepeatable.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestHighCurrent</name>
+			<textureItem href="Stock/QuestHighCurrent.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestLowCurrent</name>
+			<textureItem href="Stock/QuestLowCurrent.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestHighUnavailable</name>
+			<textureItem href="Stock/QuestHighUnavailable.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestLowUnavailable</name>
+			<textureItem href="Stock/QuestLowUnavailable.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestDone</name>
+			<textureItem href="Stock/QuestDone.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>QuestDoneCurrent</name>
+			<textureItem href="Stock/QuestDoneCurrent.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkTeleporter</name>
+			<textureItem href="Stock/MarkTeleporter.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkMail</name>
+			<textureItem href="Stock/MarkMail.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkAuction</name>
+			<textureItem href="Stock/MarkAuction.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkSafe</name>
+			<textureItem href="Stock/MarkSafe.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkTrainer</name>
+			<textureItem href="Stock/MarkTrainer.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkRemort</name>
+			<textureItem href="Stock/MarkRemort.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkCurrencyExchanger</name>
+			<textureItem href="Stock/MarkCurrencyExchanger.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkChangeRoom</name>
+			<textureItem href="Stock/MarkChangeRoom.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkRewardsExchange</name>
+			<textureItem href="Stock/MarkRewardsExchange.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkMug</name>
+			<textureItem href="Stock/MarkMug.(UISingleTexture).xdb" />
+		</Item>
+		<Item>
+			<name>MarkTrader</name>
+			<textureItem href="Stock/MarkTrader.(UISingleTexture).xdb" />
+		</Item>
+	</Items>
+</UIRelatedTextures>

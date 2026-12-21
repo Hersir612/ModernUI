@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetTextView>
+	<Name>BuffTooltipDesc</Name>
+	<Priority>10</Priority>
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X>
+			<Align>WIDGET_ALIGN_BOTH</Align>
+			<Pos>22</Pos>
+			<HighPos>22</HighPos>
+			<Size>0</Size>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_BOTH</Align>
+			<Pos>44</Pos>
+			<HighPos>34</HighPos>
+			<Size>0</Size>
+		</Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<FormatFileRef href="BuffTooltipDesc.txt" />
+	<TextStyle>
+		<multiline>true</multiline>
+		<wrapText>true</wrapText>
+		<showClippedSymbol>true</showClippedSymbol>
+		<showClippedLine>true</showClippedLine>
+		<ellipsis>false</ellipsis>
+		<Align>ALIGNY_DEFAULT</Align>
+	</TextStyle>
+</WidgetTextView>

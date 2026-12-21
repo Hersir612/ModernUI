@@ -1,0 +1,9 @@
+{
+  "steps":[
+    {"atMs":1200,"do":"mana","source":"avatar","target":"avatar","amount":-500},
+    {"atMs":1500,"do":"mana","source":"avatar","target":"avatar","amount":-500},
+    {"atMs":1800,"do":"mana","source":"avatar","target":"avatar","amount":1000},
+    {"atMs":2100,"do":"target","target":"avatar"},
+    {"atMs":2300,"do":"mana","source":"avatar","target":"avatar","amount":-500}
+  ]
+}

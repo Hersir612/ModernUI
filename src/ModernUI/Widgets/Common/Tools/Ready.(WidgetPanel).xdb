@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>Ready</Name>
+	<Priority>4</Priority>
+	<BackLayer href="Ready.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<X><Align>WIDGET_ALIGN_CENTER</Align><Pos>0</Pos><Size>18</Size></X>
+		<Y><Align>WIDGET_ALIGN_CENTER</Align><Pos>0</Pos><Size>18</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<TransparentInput>true</TransparentInput>
+</WidgetPanel>

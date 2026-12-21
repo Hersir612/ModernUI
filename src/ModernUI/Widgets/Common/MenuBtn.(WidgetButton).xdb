@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetButton>
+	<Name>MenuBtn</Name>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_BOTH</Align><Pos>8</Pos><HighPos>8</HighPos><Size>0</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>26</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<TextTag>button_label</TextTag>
+	<TextStyle>
+		<ellipsis>true</ellipsis>
+		<Align>ALIGNY_MIDDLE</Align>
+	</TextStyle>
+	<Variants>
+		<Item>
+			<LayerHighlight href="../UnitMenu/Texture/ButtonHighlight.(WidgetLayerTiledTexture).xdb#xpointer(/WidgetLayerSimpleTexture)" />
+			<Reaction>mui_menu_btn</Reaction>
+			<ReactionOnUp>true</ReactionOnUp>
+			<TextFileRef href="../UnitMenu/MenuBtnFormat.txt" />
+			<StateNormal>
+				<FormatFileRef href="../UnitMenu/MenuBtnFormat.txt" />
+			</StateNormal>
+		</Item>
+	</Variants>
+</WidgetButton>

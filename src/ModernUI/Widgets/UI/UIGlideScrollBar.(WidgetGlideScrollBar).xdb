@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetGlideScrollBar>
+	<Name>UIGlideScrollBar</Name>
+	<Priority>8</Priority>
+	<BackLayer href="" />
+	<Placement>
+		<X>
+			<Align>WIDGET_ALIGN_HIGH</Align>
+			<HighPos>2</HighPos>
+			<Size>16</Size>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_BOTH</Align>
+			<Pos>2</Pos>
+			<HighPos>2</HighPos>
+		</Y>
+	</Placement>
+	<Visible>true</Visible>
+	<incButton href="UIScrollBtnDown.(WidgetButton).xdb" />
+	<decButton href="UIScrollBtnUp.(WidgetButton).xdb" />
+	<slider href="UIGlideSlider.(WidgetGlideSlider).xdb" />
+</WidgetGlideScrollBar>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>ClassBarTooltip</Name>
+	<Priority>9800</Priority>
+	<Children>
+		<Item href="ClassBarTooltipText.(WidgetTextView).xdb" />
+	</Children>
+	<BackLayer href="../BuffTooltip/Texture/MainFrame.(WidgetLayerTiledTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW_ABS</Align><Pos>0</Pos><HighPos>0</HighPos><Size>320</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW_ABS</Align><Pos>0</Pos><HighPos>0</HighPos><Size>140</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetButton>
+	<Name>PartySlot</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="../Common/GroupFrameDetail.(WidgetTextView).xdb" />
+		<Item href="../Common/GroupFrameAccent.(WidgetPanel).xdb" />
+		<Item href="../Minimap/MinimapAvatarArrow.(WidgetPanel).xdb" />
+		<Item href="../Common/Portrait.(WidgetPanel).xdb" />
+		<Item href="PartyName.(WidgetTextView).xdb" />
+		<Item href="PartyHPBar.(WidgetPanel).xdb" />
+		<Item href="../Common/BuffSlot.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>200</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>36</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<IgnoreDblClick>false</IgnoreDblClick>
+	<clipContent>false</clipContent>
+	<reactionOnPointing>mui_group_detail_hover</reactionOnPointing>
+	<Variants>
+		<Item>
+			<Reaction>mui_unit_lmb</Reaction>
+			<ReactionRightClick>mui_unit_rmb</ReactionRightClick>
+			<ReactionOnUp>true</ReactionOnUp>
+		</Item>
+	</Variants>
+	<useDefaultSounds>false</useDefaultSounds>
+</WidgetButton>

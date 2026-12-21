@@ -1,0 +1,5 @@
+{
+  "avatar": {"name":"Leaf","player":true,"className":"DRUID","manaType":"MANA_TYPE_MANA","mana":1000,"maxMana":1000},
+  "experience": {"currentExp":120,"currentLevelExp":100,"nextLevelExp":200},
+  "soulExperience":41000
+}

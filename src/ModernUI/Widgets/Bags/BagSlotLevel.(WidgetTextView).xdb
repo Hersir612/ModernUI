@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Top-left text of a cell: the item's level, or (red) the time a temporary
+     item has left. The colour is the "color" class, set from Lua. -->
+<WidgetTextView>
+	<Name>BagSlotLevel</Name>
+	<Priority>11</Priority>
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_BOTH</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>2</Pos><HighPos>1</HighPos><Size>0</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>1</Pos><HighPos>0</HighPos><Size>12</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<FormatFileRef href="BagSlotLevel.txt" />
+	<TextStyle>
+		<wrapText>false</wrapText>
+		<ellipsis>false</ellipsis>
+		<Align>ALIGNY_MIDDLE</Align>
+	</TextStyle>
+</WidgetTextView>

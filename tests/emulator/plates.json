@@ -1,0 +1,4 @@
+{
+  "avatar":{"name":"Leaf","posX":100,"posY":100,"player":true,"className":"DRUID","manaType":"MANA_TYPE_MANA","mana":1000,"maxMana":1000},
+  "mobs":[{"name":"Wolf","posX":105,"posY":102},{"name":"Bear","manaType":"MANA_TYPE_MANA","mana":80,"maxMana":100,"posX":105,"posY":100}]
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Clone template: a plain panel of ours for the stock minimap
+     (MinimapStock.lua), a child of the stock Circle. One clone is our
+     background; another takes the stock MapEngine out from under the round
+     mask of Circle/Map and clips it by its own rectangle. -->
+<WidgetPanel>
+	<Name>MinimapStockClip</Name>
+	<Priority>0</Priority>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_HIGH</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>4</HighPos><Size>162</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>4</Pos><HighPos>0</HighPos><Size>162</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+</WidgetPanel>

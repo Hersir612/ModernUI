@@ -1,0 +1,14 @@
+{
+  "global": {
+    "ModernUI": {
+      "DnD:ModernUI.PlayerGroup": {"posX": -8, "posY": 41},
+      "DnD:ModernUI.TargetGroup": {"posX": 530, "posY": 170},
+      "DnD:ModernUI.ClassBar": {"posX": 1120, "posY": 1612},
+      "DnD:ModernUI.SparkBar": {"posX": 2500, "posY": 1250},
+      "DnD:ModernUI.DataTextsPanel": {"posX": 2500, "posY": 1250},
+      "MoverAnchors": {
+        "TargetCastBar": {"parent": "TargetName", "side": "bottom", "x": 0, "y": 6}
+      }
+    }
+  }
+}

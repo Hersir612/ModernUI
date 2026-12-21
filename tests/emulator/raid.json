@@ -1,0 +1,108 @@
+{
+  "avatar": {
+    "name": "Leader",
+    "player": true
+  },
+  "raid": [
+    [
+      {
+        "name": "Guest1",
+        "player": true
+      },
+      {
+        "name": "Guest2",
+        "player": true
+      },
+      {
+        "name": "Guest3",
+        "player": true
+      },
+      {
+        "name": "Guest4",
+        "player": true
+      },
+      {
+        "name": "Guest5",
+        "player": true
+      }
+    ],
+    [
+      {
+        "name": "Guest6",
+        "player": true
+      },
+      {
+        "name": "Guest7",
+        "player": true
+      },
+      {
+        "name": "Guest8",
+        "player": true
+      },
+      {
+        "name": "Guest9",
+        "player": true
+      },
+      {
+        "name": "Guest10",
+        "player": true
+      },
+      {
+        "name": "Guest11",
+        "player": true
+      }
+    ],
+    [
+      {
+        "name": "Guest12",
+        "player": true
+      },
+      {
+        "name": "Guest13",
+        "player": true
+      },
+      {
+        "name": "Guest14",
+        "player": true
+      },
+      {
+        "name": "Guest15",
+        "player": true
+      },
+      {
+        "name": "Guest16",
+        "player": true
+      },
+      {
+        "name": "Guest17",
+        "player": true
+      }
+    ],
+    [
+      {
+        "name": "Guest18",
+        "player": true
+      },
+      {
+        "name": "Guest19",
+        "player": true
+      },
+      {
+        "name": "Guest20",
+        "player": true
+      },
+      {
+        "name": "Guest21",
+        "player": true
+      },
+      {
+        "name": "Guest22",
+        "player": true
+      },
+      {
+        "name": "Guest23",
+        "player": true
+      }
+    ]
+  ]
+}

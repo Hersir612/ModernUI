@@ -1,0 +1,12 @@
+# Which lint profile a path is under (tools/allods-lua/lint.sh).
+
+# LibAce-Allods and oUF-Allods, vendored: their own repositories lint them
+# (docs/lua-exceptions.md#1).
+exclude src/ModernUI/Scripts/Libs/Ace/
+exclude src/ModernUI/Scripts/Libs/oUF-Allods/
+# LibDnD (SLA/oldodin) and LibGS (InspectEquipRating3), third-party
+# (docs/lua-exceptions.md#2).
+exclude src/ModernUI/Scripts/Libs/LibDnD.lua
+exclude src/ModernUI/Scripts/Libs/LibGS.lua
+
+tests tests/

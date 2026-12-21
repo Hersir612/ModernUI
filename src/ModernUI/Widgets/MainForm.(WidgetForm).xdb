@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetForm>
+	<Name>ModernUI</Name>
+	<Priority>5100</Priority>
+	<Children>
+		<Item href="PlayerFrame/PlayerGroup.(WidgetPanel).xdb" />
+		<Item href="PlayerFrame/PlayerCastBar.(WidgetPanel).xdb" />
+		<Item href="PlayerFrame/PlayerBuffsFrame.(WidgetPanel).xdb" />
+		<Item href="TargetFrame/TargetGroup.(WidgetPanel).xdb" />
+		<Item href="TargetFrame/TargetCastBar.(WidgetPanel).xdb" />
+		<Item href="TargetFrame/TargetBuffsFrame.(WidgetPanel).xdb" />
+		<Item href="BuffTooltip/BuffTooltip.(WidgetPanel).xdb" />
+		<Item href="PetFrame/PetGroup.(WidgetPanel).xdb" />
+		<Item href="ToTFrame/ToTGroup.(WidgetPanel).xdb" />
+		<Item href="PartyFrame/PartyGroup.(WidgetPanel).xdb" />
+		<Item href="RaidFrame/RaidGroup.(WidgetPanel).xdb" />
+		<Item href="UnitMenu/PartyMenu.(WidgetPanel).xdb" />
+		<Item href="Minimap/Minimap.(WidgetPanel).xdb" />
+		<Item href="Minimap/MinimapStockClip.(WidgetPanel).xdb" />
+		<Item href="InspectForm/InspectForm.(WidgetPanel).xdb" />
+		<Item href="LibMovers/MoverGrid.(WidgetPanel).xdb" />
+		<Item href="LibMovers/MoverHandle.(WidgetPanel).xdb" />
+		<Item href="ClassBar/ClassBar.(WidgetPanel).xdb" />
+		<Item href="ClassBar/ClassBarTooltip.(WidgetPanel).xdb" />
+		<Item href="BardBuffs/BardBuffsFrame.(WidgetPanel).xdb" />
+		<Item href="AuraBars/PlayerAuraBars.(WidgetPanel).xdb" />
+		<Item href="AuraBars/TargetAuraBars.(WidgetPanel).xdb" />
+		<Item href="DataBars/ExperienceBar.(WidgetPanel).xdb" />
+		<Item href="DataBars/ReputationBar.(WidgetPanel).xdb" />
+		<Item href="DataBars/SparkBar.(WidgetPanel).xdb" />
+		<Item href="DataTexts/DataTextsPanel.(WidgetPanel).xdb" />
+		<Item href="Nameplates/NameplatesHost.(WidgetPanel).xdb" />
+		<Item href="Bags/BagsFrame.(WidgetPanel).xdb" />
+		<Item href="Bags/BankFrame.(WidgetPanel).xdb" />
+		<Item href="Bags/BagsCount.(WidgetPanel).xdb" />
+		<Item href="Bags/BagsStockBg.(WidgetPanel).xdb" />
+		<Item href="Common/TestModeExit.(WidgetButton).xdb" />
+		<Item href="UI/UIButton.(WidgetButton).xdb" />
+		<Item href="UI/UICheckbox.(WidgetButton).xdb" />
+		<Item href="UI/UIRadio.(WidgetButton).xdb" />
+		<Item href="UI/UIDropdownTrigger.(WidgetButton).xdb" />
+		<Item href="UI/UIDropdownPopup.(WidgetPanel).xdb" />
+		<Item href="UI/UIDropdownOption.(WidgetButton).xdb" />
+		<Item href="UI/UIInputHolder.(WidgetPanel).xdb" />
+		<Item href="UI/UISliderHolder.(WidgetPanel).xdb" />
+		<Item href="UI/UIScrollBarHolder.(WidgetPanel).xdb" />
+		<!-- AceGUI-Allods host panel + widget templates (/mui dialog) -->
+		<Item href="AceGUI/AceGUIHost.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="" />
+	<FrontLayer href="" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X>
+			<Align>WIDGET_ALIGN_BOTH</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>0</Pos>
+			<HighPos>0</HighPos>
+			<Size>0</Size>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_BOTH</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>0</Pos>
+			<HighPos>0</HighPos>
+			<Size>0</Size>
+		</Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+</WidgetForm>

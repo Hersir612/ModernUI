@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>StatusSquareInner</Name>
+	<Priority>2</Priority>
+	<Children>
+		<Item href="StatusSquareFill.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>1</Pos><HighPos>1</HighPos><Size>14</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>1</Pos><HighPos>1</HighPos><Size>14</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>TargetBuffsFrame</Name>
+	<Priority>10</Priority>
+	<Children>
+		<Item href="../Common/BuffSlot.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X>
+			<Align>WIDGET_ALIGN_LOW_ABS</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>400</Pos>
+			<HighPos>0</HighPos>
+			<Size>320</Size>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_LOW_ABS</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>144</Pos>
+			<HighPos>0</HighPos>
+			<Size>64</Size>
+		</Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<!-- Only the visible buff-icon children take input (cf. PlayerAuraBars / Player-
+	     BuffsFrame). With false the invisible holder caught clicks across its full
+	     320x64 even with few/zero buffs. Fixators dragging uses the FixatorMover
+	     overlay, so this does not affect it. -->
+	<PickChildrenOnly>true</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

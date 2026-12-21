@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Cutaway "tail": the strip of bar that damage just took. Parked at the new
+     fill edge with the width that was lost, then shrunk to nothing by the
+     engine (PlayResizeEffect), so the eye can see how big the hit was.
+
+     Its own file rather than a second Common/BarFill because the name has to
+     differ: NpBar already holds a child called "Fill", and two of them would
+     make bar:GetChildChecked("Fill") ambiguous. Priority 2 puts it above that
+     Fill (0) and above Absorb (1) — draw order comes from the number, not from
+     the position in <Children>. -->
+<WidgetPanel>
+	<Name>NpCutaway</Name>
+	<Priority>2</Priority>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X>
+			<Align>WIDGET_ALIGN_LOW</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>0</Pos>
+			<HighPos>0</HighPos>
+			<Size>0</Size>
+		</X>
+		<Y>
+			<Align>WIDGET_ALIGN_BOTH</Align>
+			<Sizing>WIDGET_SIZING_DEFAULT</Sizing>
+			<Pos>0</Pos>
+			<HighPos>0</HighPos>
+			<Size>0</Size>
+		</Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+</WidgetPanel>

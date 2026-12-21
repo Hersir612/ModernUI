@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetButton>
+	<Name>BagsSortBtn</Name>
+	<Priority>50</Priority>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_HIGH</Align><Pos>0</Pos><HighPos>8</HighPos><Size>110</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>4</Pos><HighPos>0</HighPos><Size>22</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<TextTag>button_label</TextTag>
+	<TextStyle>
+		<ellipsis>true</ellipsis>
+		<Align>ALIGNY_MIDDLE</Align>
+	</TextStyle>
+	<Variants>
+		<Item>
+			<LayerHighlight href="../Common/Texture/ButtonHighlight.(WidgetLayerTiledTexture).xdb" />
+			<Reaction>mui_bag_sort</Reaction>
+			<ReactionOnUp>true</ReactionOnUp>
+			<TextFileRef href="../Common/MuiBtnFormat.txt" />
+			<StateNormal>
+				<FormatFileRef href="../Common/MuiBtnFormat.txt" />
+			</StateNormal>
+		</Item>
+	</Variants>
+</WidgetButton>

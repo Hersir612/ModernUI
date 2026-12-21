@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- "How many?" - asked when an item of a stack is used on another item
+     (Scripts/BagsView.lua). The slider and the buttons are UI-kit clones made
+     from Lua; the panel sits in the middle of the screen, above both windows. -->
+<WidgetPanel>
+	<Name>BagsCount</Name>
+	<Priority>9500</Priority>
+	<Children>
+		<Item href="BagsCountTitle.(WidgetTextView).xdb" />
+	</Children>
+	<BackLayer href="../ConfigForm/Texture/MainFrame.(WidgetLayerTiledTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_CENTER</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>260</Size></X>
+		<Y><Align>WIDGET_ALIGN_CENTER</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>100</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

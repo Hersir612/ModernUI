@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- One nameplate: name line on top, HP bar below. Never shown at its 2D
+     position — clones get object.AttachWidget3D'ed to a unit and the engine
+     projects them over the unit's head (Slot_TopFX locator). -->
+<WidgetPanel>
+	<Name>Nameplate</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="NpDebuffSlot.(WidgetPanel).xdb" />
+		<Item href="NpMark.(WidgetPanel).xdb" />
+		<Item href="NpName.(WidgetTextView).xdb" />
+		<Item href="NpHealthText.(WidgetTextView).xdb" />
+		<Item href="NpTargetGlow.(WidgetPanel).xdb" />
+		<Item href="NpBar.(WidgetPanel).xdb" />
+		<Item href="NpCastBar.(WidgetPanel).xdb" />
+	</Children>
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>110</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>58</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

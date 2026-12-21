@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetTextView>
+	<Name>InspectStatT</Name>
+	<Priority>20</Priority>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>264</Pos><HighPos>0</HighPos><Size>70</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>18</Size></Y>
+	</Placement>
+	<TransparentInput>true</TransparentInput>
+	<FormatFileRef href="InspectStatV.txt" />
+	<TextStyle><wrapText>false</wrapText><ellipsis>true</ellipsis><Align>ALIGNY_MIDDLE</Align></TextStyle>
+</WidgetTextView>

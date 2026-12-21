@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>Minimap</Name>
+	<Priority>5300</Priority>
+	<Children>
+		<Item href="MinimapClip.(WidgetPanel).xdb" />
+		<Item href="MinimapHeader.(WidgetTextView).xdb" />
+		<Item href="MinimapFooter.(WidgetTextView).xdb" />
+		<Item href="MinimapFooterTime.(WidgetTextView).xdb" />
+		<Item href="MinimapZoomIn.(WidgetPanel).xdb" />
+		<Item href="MinimapZoomOut.(WidgetPanel).xdb" />
+	</Children>
+	<BackLayer href="Texture/MenuTemplate.(WidgetLayerTiledTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>1340</Pos><HighPos>0</HighPos><Size>200</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW_ABS</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>50</Pos><HighPos>0</HighPos><Size>240</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

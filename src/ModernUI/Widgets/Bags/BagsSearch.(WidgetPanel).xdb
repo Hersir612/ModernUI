@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- The search field's backdrop; uiInput clones the edit line into it. -->
+<WidgetPanel>
+	<Name>BagsSearch</Name>
+	<Priority>50</Priority>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_HIGH</Align><Pos>0</Pos><HighPos>124</HighPos><Size>150</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>4</Pos><HighPos>0</HighPos><Size>22</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

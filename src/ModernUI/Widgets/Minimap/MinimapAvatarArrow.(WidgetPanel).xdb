@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>MinimapAvatarArrow</Name>
+	<Priority>200</Priority>
+	<BackLayer href="Texture/Arrow.xdb" />
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>93</Pos><HighPos>0</HighPos><Size>14</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Pos>89</Pos><HighPos>0</HighPos><Size>14</Size></Y>
+	</Placement>
+	<Visible>true</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>

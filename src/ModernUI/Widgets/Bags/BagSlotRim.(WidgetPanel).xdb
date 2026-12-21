@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Clone template: the quality rim BagsStock.lua puts on a stock bag slot -
+     four strips along the slot's edges, coloured from Lua. It rides in
+     BagsStockBg, so our own bag window does not carry it. -->
+<WidgetPanel>
+	<Name>BagSlotRim</Name>
+	<Priority>0</Priority>
+	<Children>
+		<Item href="BagSlotRimTop.(WidgetPanel).xdb" />
+		<Item href="BagSlotRimBottom.(WidgetPanel).xdb" />
+		<Item href="BagSlotRimLeft.(WidgetPanel).xdb" />
+		<Item href="BagSlotRimRight.(WidgetPanel).xdb" />
+	</Children>
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_BOTH</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>0</Size></X>
+		<Y><Align>WIDGET_ALIGN_BOTH</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>0</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+</WidgetPanel>

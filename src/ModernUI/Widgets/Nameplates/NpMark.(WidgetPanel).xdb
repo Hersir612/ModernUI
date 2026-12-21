@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Interaction marker (22x22, 32 on a marker-only plate) at the right end of
+     the debuff band: quest giver, turn-in, portal and the rest of the marks the
+     stock overtip draws. ONE swappable layer — Nameplates.lua computes the
+     stock icon name and puts that texture straight on the background, so no
+     per-icon child widgets. SimpleTexture layer (no 9-slice) for the same
+     reason NpDebuffSlot uses one: the icon must not be chopped. The text child
+     is the fallback for a unit whose mark resolves to no texture at all. -->
+<WidgetPanel>
+	<Name>NpMark</Name>
+	<Priority>3</Priority>
+	<Children>
+		<Item href="NpMarkText.(WidgetTextView).xdb" />
+	</Children>
+	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Placement>
+		<QuantumScale>false</QuantumScale>
+		<X><Align>WIDGET_ALIGN_HIGH</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>22</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Sizing>WIDGET_SIZING_DEFAULT</Sizing><Pos>0</Pos><HighPos>0</HighPos><Size>22</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<Enabled>true</Enabled>
+	<TransparentInput>true</TransparentInput>
+	<PickChildrenOnly>false</PickChildrenOnly>
+	<clipContent>false</clipContent>
+</WidgetPanel>
