@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "name": "ModernUI",
+  "addonDir": "src/ModernUI",
+  "versionStamp": {
+    "manifest": true,
+    "lua": [
+      {
+        "file": "Scripts/Globals.lua",
+        "assignment": "local VERSION"
+      }
+    ]
+  }
+}

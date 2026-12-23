@@ -3,9 +3,9 @@
 -- ModernUI :: Globals
 --------------------------------------------------------------------------------
 
--- Build-time replaced by CI (GitHub Actions): "vX.Y.Z (sha)".
--- Stays "dev" for local / dev-install builds.
-Global( "ADDON_VERSION", "dev" )
+-- CI stamps releases and AAM stamps branch installs.
+local VERSION = "dev"
+Global( "ADDON_VERSION", VERSION )
 
 Global( "muiTest", nil ) -- Active previews are local to this session.
 Global( "MAX_BUFF_SLOTS", 30 )

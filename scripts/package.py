@@ -14,7 +14,15 @@ def build(root, out, tag, sha):
     src = root / 'src'
     data = {p.relative_to(src).as_posix(): p.read_bytes()
             for p in (src / 'ModernUI').rglob('*') if p.is_file()}
-    for path, marker in [('Scripts/Globals.lua', b'Global( "ADDON_VERSION", "dev" )'),
+    globals_lua = data['ModernUI/Scripts/Globals.lua']
+    legacy = b'Global( "ADDON_VERSION", "dev" )'
+    current = b'local VERSION = "dev"'
+    if globals_lua.count(legacy) + globals_lua.count(current) != 1:
+        raise ValueError('Missing or ambiguous Lua version marker')
+    lua_marker = legacy if legacy in globals_lua else current
+    if lua_marker == current and globals_lua.count(b'Global( "ADDON_VERSION", VERSION )') != 1:
+        raise ValueError('Missing or ambiguous version export')
+    for path, marker in [('Scripts/Globals.lua', lua_marker),
                          ('AddonDesc.(UIAddon).xdb', b'<version>dev</version>')]:
         name = 'ModernUI/' + path
         if data[name].count(marker) != 1:
