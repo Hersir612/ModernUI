@@ -49,7 +49,7 @@ return type( unit.SetOvertipCustomView ) == "function" -- luacheck: ignore 143 (
 
 ## 3. Недокументированные функции, которые плашки пробуют по наличию
 
-- **Где:** `src/ModernUI/Scripts/Nameplates.lua`:
+- **Где:** `src/ModernUI/Scripts/Modules/Nameplates/Scene.lua`:
   - `unit.SetOvertipCustomView` (подавление стоковых оверхедов);
   - `avatar.GetInteractorQuestIconLayers` (иконки заданий);
   - `common.GetStateRelatedTexture` (диагностика `/mui np3d tex`).
@@ -68,7 +68,7 @@ return type( unit.SetOvertipCustomView ) == "function" -- luacheck: ignore 143 (
 
 ## 4. Диагностика окружения пробует обёртку TWidget
 
-- **Где:** `src/ModernUI/Scripts/Diagnostics.lua`, `diagEnv()`: `mainForm.GetRaw` и
+- **Где:** `src/ModernUI/Scripts/Diagnostics/Diagnostics.lua`, `diagEnv()`: `mainForm.GetRaw` и
   `mainForm:CreateChildByDesc(desc, false, PROBE)`.
 - **Какое правило:** гейт `[luals undefined-field]` и `[luals redundant-parameter]`.
 - **Почему:** `diagEnv` выясняет, обёрнут ли `mainForm` в TWidget из WidgetCore. У сырого
@@ -90,7 +90,7 @@ return type( unit.SetOvertipCustomView ) == "function" -- luacheck: ignore 143 (
 
 ## 7. События других аддонов
 
-- **Где:** `src/ModernUI/Scripts/BagsProbe.lua`, проба `/mui bagprobe listen`:
+- **Где:** `src/ModernUI/Scripts/Diagnostics/BagsProbe.lua`, проба `/mui bagprobe listen`:
   `SCRIPT_TOGGLE_BAGS`, `SCRIPT_REQUEST_BAG`, `SCRIPT_BAG_ACTIVE_STATE_CHANGED`,
   `SCRIPT_ITEM_SLOT_PRESSED` — события стоковых аддонов (ContextBag, привязка клавиши
   сумки, ContextItemUsage). Доходят ли они до пользовательского аддона — вопрос пробы.
@@ -113,10 +113,10 @@ return type( unit.SetOvertipCustomView ) == "function" -- luacheck: ignore 143 (
 ## 8. Дефекты документации, которые код обходит
 
 - **Где:**
-  - `src/ModernUI/Scripts/Minimap.lua`, `cartographer.GetQuestObjectiveGeodata( oid, zoneId )`:
+  - `src/ModernUI/Scripts/Modules/Minimap/Minimap.lua`, `cartographer.GetQuestObjectiveGeodata( oid, zoneId )`:
     карточка типизирует `objectiveId` как `QuestId`, а передаётся идентификатор цели
     задания из `avatar.GetQuestProgress` — `ObjectId`;
-  - `src/ModernUI/Scripts/Nameplates.lua`, `npIsCurrentQuest`: `cur.IsEqual` за проверкой
+  - `src/ModernUI/Scripts/Modules/Nameplates/Scene.lua`, `npIsCurrentQuest`: `cur.IsEqual` за проверкой
     `type( cur ) == "userdata"` — после неё сервер видит в `cur` голый userdata, а не `QuestId`.
 - **Какое правило:** гейт `[luals param-type-mismatch]` и `[luals undefined-field]`.
 - **Почему:** код работает в игре, а заглушки честно повторяют карточки; править
@@ -126,17 +126,3 @@ return type( unit.SetOvertipCustomView ) == "function" -- luacheck: ignore 143 (
 - **Как снять:** когда карточки исправят, директивы станут устаревшими — гейт укажет их.
   `npIsCurrentQuest` проще переписать без проверки `type` (поведенческая правка, проверка
   подсветки текущего задания на плашках в игре).
-
-## 9. Функции сложнее 50 ветвей
-
-- **Где:** `src/ModernUI/Scripts/`: `Nameplates.lua` `diagNp3d` (191),
-  `UnitMenu.lua` `showPartyMenu` (123), `ConfigForm.lua` `handleMuiCommand` (111),
-  `ClassBar.lua` `refreshClassBar` (69), `BuffSlots.lua`
-  `OnReactionMuiBuffHover` (53).
-- **Какое правило:** core.md F.6, гейт `[luacheck W561]` (`max_cyclomatic_complexity = 50`).
-- **Почему:** функции написаны до правила. Распил меняет исполняемое, а половина из них —
-  диспетчеры слэш-команд, меню и `Init`, которые проверяются только в игре.
-- **Форма:** `-- luacheck: ignore 561 (docs/lua-exceptions.md#9)` на строке объявления функции.
-- **Как снять:** отдельной вехой, по функции за коммит, с проверкой в игре: диспетчеры
-  (`handleMuiCommand`, `diagNp3d`) — таблицей обработчиков (core.md F.6), `showPartyMenu` —
-  по пунктам меню, `Init` — по модулям. Снятая функция уносит свою директиву.

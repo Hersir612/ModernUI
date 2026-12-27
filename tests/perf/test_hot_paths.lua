@@ -42,21 +42,29 @@ local NOT_COUNTED = {
 	["common.LogInfo"] = true, ["common.LogWarning"] = true, ["common.LogError"] = true,
 }
 
-local function modOf()
-	-- 1 modOf, 2 tally, 3 the stub wrapper, 4 the addon code that called it
-	local info = debug.getinfo(4, "S")
-	local src = info and info.source or "?"
-	return src:match("([^/]+)%.lua$") or src
+-- Keep identically named files in different modules distinct. LuaJIT uses
+-- @path for chunks loaded from disk. Cache normalized paths for hot counters.
+local moduleNames = {}
+local function modulePath(src)
+	local name = moduleNames[src]
+	if not name then
+		local path = src:gsub("\\", "/")
+		name = path:match("Scripts/(.+)%.lua$") or path
+		moduleNames[src] = name
+	end
+	return name
 end
 
 local function tally(tbl, key)
 	if not counting then return end
 	tbl[key] = (tbl[key] or 0) + 1
-	local m = modOf()
-	if key == "object.GetBuffs" and m == "AuraBars" then
+	-- 1 tally, 2 the stub wrapper, 3 the addon code that called it
+	local info = debug.getinfo(3, "S")
+	local m = modulePath(info and info.source or "?")
+	if key == "object.GetBuffs" and m == "Modules/AuraBars/AuraBars" then
 		auraReads = auraReads + 1
-	elseif key == "object.GetBuffsInfo" and m == "BuffSlots"
-		and debug.getinfo(4, "S").source:match("AuraBars%.lua$") then
+	elseif key == "object.GetBuffsInfo" and m == "Shared/Auras"
+		and modulePath(debug.getinfo(4, "S").source) == "Modules/AuraBars/AuraBars" then
 		auraBatches = auraBatches + 1
 	end
 	byMod[m] = (byMod[m] or 0) + 1
@@ -136,6 +144,14 @@ function WM.IsVisible(w) return w._shown end
 function WM.IsVisibleEx(w) return w._shown end
 function WM.IsValid(w) return w._valid end
 function WM.GetName(w) return w._name end
+function WM.SetFormat(w, fmt) w._format = fmt.ws end
+function WM.DNDRegisterGeneric(w)
+	assert(not w._dnd, "duplicate drag registration")
+	w._dnd = tonumber(w._name:match("^RaidSlot(%d+)$")) or 1
+	return w._dnd
+end
+function WM.DNDUnregister(w) w._dnd = nil end
+function WM.SetClassVal(w, _, color) w._css = color end
 function WM.SetName(w, n) w._name = n end
 function WM.GetParent(w) return w._parent end
 function WM.GetPlacementPlain(w) return copyPl(w._pl) end
@@ -521,16 +537,18 @@ do
 	f:close()
 	for href in xdb:gmatch('<Item href="(Scripts/[^"]+%.lua)"') do order[#order + 1] = href end
 end
+assert(modulePath("@src\\ModernUI\\Scripts\\Modules\\Group\\Auras.lua") == "Modules/Group/Auras")
 for _, href in ipairs(order) do
+	assert(modulePath("@" .. ROOT .. href) == href:sub(9, -5), "ambiguous profiler label: " .. href)
 	-- a configured player, not a first run: the install wizard would build
 	-- its own pages and blur every count
-	if href == "Scripts/Init.lua" then installWizardFirstRun = function() end end
+	if href == "Scripts/Init.lua" then E.Config.InstallWizardFirstRun = function() end end
 	assert(loadfile(ROOT .. href))()
 end
 assert(frameHandler, "Init() did not reach startFrameTicker")
 -- the minimap defaults to stock; the budgets measure ours
-settings.useStockMinimap = false
-applyStockAddons()
+E.Config.profile.useStockMinimap = false
+E.Stock.ApplyStockAddons()
 
 --------------------------------------------------------------------------------
 -- driving the client: events land before the frame that covers them
@@ -727,6 +745,11 @@ end
 FIRE("EVENT_AVATAR_CREATED", {})
 run(5000, 16)
 
+if arg[1] == "--roster" then
+	assert(loadfile("tests/integration/lazy_roster.lua"))(world, addObj, addBuff, frame)
+	return
+end
+
 scenario("S1 idle 10 s, nothing around", function()
 	run(10000, 16)
 end)
@@ -742,11 +765,26 @@ scenario("S2 solo 30 s, mob target, ToT = me", function()
 	run(500, 16)
 end)
 
+assert(not next(E.Group.wtPartySlot) and not next(E.Group.wtRaidSlot), "solo bind creates no member frames")
+assert(not next(E.Group.wtPartyBuffs) and not next(E.Group.wtRaidBuffs), "solo bind creates no member effects")
+
 local groups = buildRaid()
 world.raid = groups
+resetCounters()
+counting = true
 FIRE("EVENT_RAID_APPEARED", {})
 FIRE("EVENT_RAID_CHANGED", {})
 run(2000, 16)
+counting = false
+assert(E.Group.wtRaidSlot[24]._shown and not next(E.Group.wtPartySlot))
+local icons = 0
+for n=1,24 do
+	local strip = E.Group.wtRaidBuffs[n]
+	assert(#strip.allocated == strip.firstUsed and strip.firstUsed <= 10)
+	icons = icons + #strip.allocated
+end
+print(("first raid, 24 members and %d icons: %d engine, %d widget, peak window %d calls")
+	:format(icons, sum(EC), sum(WC), windowMax))
 
 local function raidLoad()
 	local gens = { hpGen(AVATAR, 3), manaGen(AVATAR, 5), buffChangeGen(AVATAR, 2),
@@ -871,8 +909,8 @@ end)
 -- three events per item in the same instant; then five quiet seconds of the
 -- mirror poll; and the switch off again.
 scenario("S10 bag: open 336 slots, a sort storm, 5 s open", function()
-	settings.bagsEnabled, settings.bankEnabled = true, false
-	applyBagsSettings()
+	E.Config.profile.bagsEnabled, E.Config.profile.bankEnabled = true, false
+	E.Bags.ApplyBagsSettings()
 	run(1000, 16)
 	for _ = 1, 3 do
 		for slot, id in pairs(bagItems) do
@@ -880,8 +918,8 @@ scenario("S10 bag: open 336 slots, a sort storm, 5 s open", function()
 		end
 	end
 	run(5000, 16)
-	settings.bagsEnabled = false
-	applyBagsSettings()
+	E.Config.profile.bagsEnabled = false
+	E.Bags.ApplyBagsSettings()
 end)
 
 -- A foreign Show after our target handler must not last until the 1 Hz sweep.
@@ -893,44 +931,65 @@ do
 	end
 	addObj(6901, { player = true })
 	setTarget(6901)
+	local player = child(platesForm, "Avatar")
+	player:Show(true)
+	E.Stock.OnAddonLoadStateChanged({name="Plates", state=ADDON_STATE_LOADED})
+	assert(not player._shown, "loading Mount immediately hides the stock player")
+	stockShow(player)
+	assert(player._notifications == 1 and not player._shown, "stock player stays hidden during a stock panel refresh")
 	stockShow(tot)
 	assert(tot._notifications == 1 and not tot._shown)
 	world.objs[6901].target = AVATAR
 	FIRE("EVENT_AVATAR_TARGET_TARGET_CHANGED", {})
-	assert(roleUnit.tot == AVATAR and wtToTGroup._shown, "target of target updates before the poll")
+	assert(E.UnitEvents.roleUnit.tot == AVATAR and E.Target.wtToTGroup._shown, "target of target updates before the poll")
 	world.objs[6901].target = nil
 	FIRE("EVENT_AVATAR_TARGET_TARGET_CHANGED", {})
-	assert(not roleUnit.tot and not wtToTGroup._shown)
+	assert(not E.UnitEvents.roleUnit.tot and not E.Target.wtToTGroup._shown)
 	stockShow(party)
 	assert(not party._shown)
-	settings.useStockToT, settings.useStockParty = true, true
-	applyStockPlates()
+	E.Config.profile.useStockToT, E.Config.profile.useStockParty = true, true
+	E.Stock.ApplyStockPlates()
 	stockShow(tot)
 	stockShow(party)
 	assert(tot._shown and party._shown and tot._notifications == 0 and party._notifications == 0)
 	tot:Show(false)
-	enforceStockPlates()
+	E.Stock.EnforceStockPlates()
 	assert(not tot._shown, "stock controls its own visibility")
-	settings.useStockToT, settings.useStockParty = false, false
-	applyStockPlates()
+	E.Config.profile.useStockToT, E.Config.profile.useStockParty = false, false
+	E.Stock.ApplyStockPlates()
 	setTarget(nil)
+	local original = common.GetAddonMainForm
+	local stock = newWidget("ContextActionbar")
+	common.GetAddonMainForm = function(name)
+		if name == "ContextActionbar" then return stock end
+		return original(name)
+	end
+	local rep, xp = child(stock, "Reputation"), child(stock, "Experience")
+	rep:Show(true)
+	xp:Show(false)
+	E.Stock.ApplyHideStockProgress()
+	assert(not xp._shown, "applying a profile must not force stock gauges visible")
+	E.Stock.ReputationVisible(true)
+	assert(not rep._shown)
+	rep:Show(true)
+	FIRE("EVENT_WIDGET_SHOW_CHANGED", { widget = rep, addonName = "ContextActionbar" })
+	assert(not rep._shown and rep._notifications == 1, "suppress stock reputation on a client-driven refresh")
+	E.Stock.ReputationVisible(false)
+	assert(rep._shown and rep._notifications == 0, "return reputation when the replacement hides")
+	common.GetAddonMainForm = original
 	print("stock visibility and immediate target of target: passed")
 end
 
 -- The roster can arrive before a member's world object or class data.
 -- Exercise the engine event handlers, oUF claims and real row painters together.
 do
-	settings.rangeFadeEnabled = false
-	settings.classColorName, settings.showParty, settings.useStockParty = true, true, false
+	E.Config.profile.rangeFadeEnabled = false
+	E.Config.profile.classColorName, E.Config.profile.showParty, E.Config.profile.useStockParty = true, true, false
 	local raidId, partyId = 7001, 7002
-	local raidColor, partyColor
-	wtRaidName[1].SetClassVal = function(_, _, color) raidColor = color end
-	wtPartyName[1].SetClassVal = function(_, _, color) partyColor = color end
-
 	world.raid = { { { id = raidId, name = { ws = "Late raid member" }, state = RAID_MEMBER_STATE_NEAR } } }
 	FIRE("EVENT_RAID_CHANGED", {})
 	frame(300)
-	assert(wtRaidSlot[1]._shown and not roleUnit.raid1 and raidColor == "ColorWhite",
+	assert(E.Group.wtRaidSlot[1]._shown and not E.UnitEvents.roleUnit.raid1 and E.Group.wtRaidName[1]._css == "ColorWhite",
 		"show a placeholder while the member's object is absent")
 
 	addObj(raidId, { player = true, class = "PRIEST" })
@@ -938,13 +997,13 @@ do
 	local raidBuff = addBuff(raidId, {})
 	setTarget(raidId)
 	FIRE("EVENT_RAID_MEMBER_POSITION_UPDATED", { id = raidId })
-	assert(roleUnit.raid1 == raidId and peOn["EVENT_OBJECT_BUFF_ADDED|" .. raidId],
+	assert(E.UnitEvents.roleUnit.raid1 == raidId and peOn["EVENT_OBJECT_BUFF_ADDED|" .. raidId],
 		"the raid row binds on first position even if the target already watches the id")
-	assert(wtRaidBuffs[1][0].state.buffId == raidAspect and wtRaidBuffs[1][1].state.buffId == raidBuff
-		and raidColor == CLASS_CSS.PRIEST, "the raid reads its initial auras and gets the live class")
+	assert(E.Group.wtRaidBuffs[1][0].state.buffId == raidAspect and E.Group.wtRaidBuffs[1][1].state.buffId == raidBuff
+		and E.Group.wtRaidName[1]._css == E.Units.CLASS_CSS.PRIEST, "the raid reads its initial auras and gets the live class")
 
 	local function change(key, value)
-		settings[key] = value
+		E.Config.profile[key] = value
 		E.Config:ApplyChanges({ key })
 		local ref = E.Config.pendingRef
 		local callback = assert(dcQueue[ref])
@@ -952,16 +1011,16 @@ do
 		callback.fn()
 	end
 	change("useStockRaid", true)
-	refreshRaidSlot(1)
-	assert(not wtRaidGroup._shown and not wtRaidSlot[1]._shown)
+	E.Group.RefreshRaidSlot(1)
+	assert(not E.Group.wtRaidGroup._shown and not E.Group.wtRaidSlot[1]._shown)
 	change("useStockRaid", false)
-	assert(wtRaidGroup._shown and wtRaidSlot[1]._shown and wtRaidBuffs[1][0].state.buffId == raidAspect)
+	assert(E.Group.wtRaidGroup._shown and E.Group.wtRaidSlot[1]._shown and E.Group.wtRaidBuffs[1][0].state.buffId == raidAspect)
 	local saved = world.objs[raidId]
 	world.objs[raidId] = nil
-	refreshRaidSlot(1)
+	E.Group.RefreshRaidSlot(1)
 	world.objs[raidId] = saved
-	recoverRaidSlots()
-	assert(wtRaidBuffs[1][0].state.buffId == raidAspect, "recover without a position or spawn event")
+	E.Group.RecoverRaidSlots()
+	assert(E.Group.wtRaidBuffs[1][0].state.buffId == raidAspect, "recover without a position or spawn event")
 	setTarget(nil)
 	world.raid = nil
 	world.group = {
@@ -971,7 +1030,7 @@ do
 	FIRE("EVENT_RAID_DISAPPEARED", {})
 	FIRE("EVENT_GROUP_APPEARED", {})
 	frame(300)
-	assert(wtPartySlot[1]._shown and not roleUnit.party1 and partyColor == "ColorWhite",
+	assert(E.Group.wtPartySlot[1]._shown and not E.UnitEvents.roleUnit.party1 and E.Group.wtPartyName[1]._css == "ColorWhite",
 		"the party row likewise starts as a placeholder")
 
 	local member = addObj(partyId, { player = true, class = "MAGE", classUnavailable = true })
@@ -979,15 +1038,15 @@ do
 	local partyBuff = addBuff(partyId, { name = "Beacon" })
 	local dispel = addBuff(partyId, { name = "Magic", positive = false })
 	world.buffs[dispel].groups = { magics = true }
-	local oldList, oldWatch, oldDispel = settings.auraWatchList, settings.auraWatchEnabled, settings.dispelHighlight
-	settings.auraWatchList, settings.auraWatchEnabled, settings.dispelHighlight = { "Beacon" }, true, true
-	invalidateAuraWatch()
+	local oldList, oldWatch, oldDispel = E.Config.profile.auraWatchList, E.Config.profile.auraWatchEnabled, E.Config.profile.dispelHighlight
+	E.Config.profile.auraWatchList, E.Config.profile.auraWatchEnabled, E.Config.profile.dispelHighlight = { "Beacon" }, true, true
+	E.Group.InvalidateAuraWatch()
 	FIRE("EVENT_UNITS_CHANGED", { spawned = { partyId }, despawned = {} })
 	frame(350)
-	assert(roleUnit.party1 == partyId and peOn["EVENT_OBJECT_BUFF_ADDED|" .. partyId],
+	assert(E.UnitEvents.roleUnit.party1 == partyId and peOn["EVENT_OBJECT_BUFF_ADDED|" .. partyId],
 		"the spawn catch-up binds the previously rejected id")
-	assert(wtPartyBuffs[1][0].state.buffId == partyAspect and wtPartyBuffs[1][1].state.buffId == partyBuff
-		and partyColor == "ColorWhite", "auras can be drawn while the class data is still unavailable")
+	assert(E.Group.wtPartyBuffs[1][0].state.buffId == partyAspect and E.Group.wtPartyBuffs[1][1].state.buffId == partyBuff
+		and E.Group.wtPartyName[1]._css == "ColorWhite", "auras can be drawn while the class data is still unavailable")
 
 	-- Deliver just the pending apply. Advancing the shared frame clock
 	-- here would change the phase of the subsequent timed scenarios.
@@ -997,20 +1056,23 @@ do
 		dcQueue[ref] = nil
 		callback.fn()
 	end
-	local watch, wash = wtPartyWatch[1], wtPartyDispel[1]
+	local watch, wash = E.Group.wtPartyWatch[1], E.Group.wtPartyDispel[1]
 	assert(watch.lit and watch.outer._shown and wash.lit and wash.wash._shown)
-	local parses, original = 0, auraWatchParse
-	auraWatchParse = function(raw) parses = parses + 1; return original(raw) end
-	settings.auraWatchList[1] = "Nobody"
+	local parses, original = 0, E.Auras.ParseList
+	E.Auras.ParseList = function(raw)
+		if raw == E.Config.profile.auraWatchList then parses = parses + 1 end
+		return original(raw)
+	end
+	E.Config.profile.auraWatchList[1] = "Nobody"
 	E.Config:ApplyChanges({ "auraWatchList" })
 	applyPending()
 	assert(not watch.lit and parses == 1, "same-table edit clears the beacon in one apply")
-	settings.auraWatchList[1] = "Beacon"
-	applyAllRefresh()
+	E.Config.profile.auraWatchList[1] = "Beacon"
+	E.Config.ApplyAllRefresh()
 	assert(watch.lit and parses == 2, "a full profile apply invalidates the watch map")
-	local oldOpacity = settings.groupAuraOpacity
-	local icon = wtPartyBuffs[1][1]
-	settings.groupAuraOpacity = 0.41
+	local oldOpacity = E.Config.profile.groupAuraOpacity
+	local icon = E.Group.wtPartyBuffs[1][1]
+	E.Config.profile.groupAuraOpacity = 0.41
 	resetCounters()
 	counting = true
 	E.Config:ApplyChanges({ groupAuraOpacity = true })
@@ -1018,23 +1080,23 @@ do
 	counting = false
 	assert(icon.state.opacity == 0.41 and WC.SetFade and not WC.SetPlacementPlain
 		and not EC["object.GetBuffs"] and not EC["object.GetBuffsInfo"], "opacity only touches existing icons")
-	settings.groupAuraOpacity = oldOpacity
-	groupToolsApplyOpacity()
+	E.Config.profile.groupAuraOpacity = oldOpacity
+	E.Group.GroupToolsApplyOpacity()
 	resetCounters()
 	counting = true
-	refreshPartySlot(1)
+	E.Group.RefreshPartySlot(1)
 	counting = false
 	assert(EC["object.GetBuffs"] == 1 and EC["object.GetBuffsInfo"] == 1 and parses == 2,
 		"one member uses one batch for all aura consumers")
-	auraWatchParse = original
+	E.Auras.ParseList = original
 	member.classUnavailable = false
 	FIRE("EVENT_UNIT_CLASS_CHANGED", { unitId = partyId })
-	assert(partyColor == CLASS_CSS.MAGE, "the late class event updates the party row")
+	assert(E.Group.wtPartyName[1]._css == E.Units.CLASS_CSS.MAGE, "the late class event updates the party row")
 
 	world.objs[partyId] = nil
 	FIRE("EVENT_UNITS_CHANGED", { despawned = { partyId }, spawned = {} })
 	frame(350)
-	assert(roleUnit.party1 == partyId and not wtPartyBuffs[1][0].state.buffId,
+	assert(E.UnitEvents.roleUnit.party1 == partyId and not E.Group.wtPartyBuffs[1][0].state.buffId,
 		"the unavailable object leaves a placeholder even if its roster id stays bound")
 	assert(not watch.lit and not watch.outer._shown and not wash.lit and not wash.wash._shown
 		and not icon.state.buffId and not icon.state.shown and icon.state.expiresAt == 0,
@@ -1043,26 +1105,26 @@ do
 	FIRE("EVENT_UNITS_CHANGED", { spawned = { partyId }, despawned = {} })
 	frame(350)
 	assert(watch.lit and wash.lit and icon.state.buffId == partyBuff and icon.state.shown)
-	settings.auraWatchList, settings.auraWatchEnabled, settings.dispelHighlight = oldList, oldWatch, oldDispel
-	invalidateAuraWatch()
-	assert(wtPartyBuffs[1][0].state.buffId == partyAspect,
+	E.Config.profile.auraWatchList, E.Config.profile.auraWatchEnabled, E.Config.profile.dispelHighlight = oldList, oldWatch, oldDispel
+	E.Group.InvalidateAuraWatch()
+	assert(E.Group.wtPartyBuffs[1][0].state.buffId == partyAspect,
 		"the spawn catch-up repaints a placeholder for an already-bound id")
 
 	change("useStockParty", true)
-	refreshPartySlot(1)
-	assert(not wtPartyGroup._shown and not wtPartySlot[1]._shown and child(platesForm, "Party")._shown)
+	E.Group.RefreshPartySlot(1)
+	assert(not E.Group.wtPartyGroup._shown and not E.Group.wtPartySlot[1]._shown and child(platesForm, "Party")._shown)
 	change("useStockParty", false)
-	assert(wtPartyGroup._shown and wtPartySlot[1]._shown and not child(platesForm, "Party")._shown)
+	assert(E.Group.wtPartyGroup._shown and E.Group.wtPartySlot[1]._shown and not child(platesForm, "Party")._shown)
 	change("showParty", false)
-	assert(not wtPartyGroup._shown and not child(platesForm, "Party")._shown)
+	assert(not E.Group.wtPartyGroup._shown and not child(platesForm, "Party")._shown)
 	change("showParty", true)
 	world.group[2] = { name = { ws = "Waiting" }, state = GROUP_MEMBER_STATE_NEAR }
-	recomputePartyRoles()
-	refreshParty()
-	assert(not roleUnit.party1 and not wtPartyBuffs[1][0].state.buffId)
+	E.Group.RecomputePartyRoles()
+	E.Group.RefreshParty()
+	assert(not E.UnitEvents.roleUnit.party1 and not E.Group.wtPartyBuffs[1][0].state.buffId)
 	world.group[2] = { id = partyId, name = { ws = "Returned" }, state = GROUP_MEMBER_STATE_NEAR }
-	recoverPartySlots()
-	assert(roleUnit.party1 == partyId and wtPartyBuffs[1][0].state.buffId == partyAspect,
+	E.Group.RecoverPartySlots()
+	assert(E.UnitEvents.roleUnit.party1 == partyId and E.Group.wtPartyBuffs[1][0].state.buffId == partyAspect,
 		"retry a visible party placeholder when the roster gains an id without an event")
 	world.group = nil
 	FIRE("EVENT_GROUP_DISAPPEARED", {})
@@ -1073,9 +1135,9 @@ end
 -- Use the real MUI backend to replace a plate at the widget cap in one event.
 -- The simulated scene retains an attachment after despawn until RemoveWidget3D.
 do
-	npDestroyPlates()
+	E.Nameplates.NpDestroyPlates()
 	setTarget(nil)
-	settings.nameplatesEnabled, settings.npMaxCount = true, 100
+	E.Config.profile.nameplatesEnabled, E.Config.profile.npMaxCount = true, 100
 	world.units = {}
 	for id = 6001, 6100 do
 		addObj(id, { enemy = true })
@@ -1091,7 +1153,7 @@ do
 	local attach = object.AttachWidget3D
 	object.AttachWidget3D = function(...) attaches = attaches + 1; return attach(...) end
 	addObj(6002, { player = true, name = "Ally" })
-	npReconcile()
+	E.Nameplates.NpReconcile()
 	assert(attaches == 1 and projected[6002], "rebuild enemy plate as a friendly player on missed despawn")
 	FIRE("EVENT_UNITS_CHANGED", { spawned = { 6002 } })
 	assert(attaches == 2 and projected[6002], "spawn renews the binding even at the plate cap")
@@ -1114,7 +1176,7 @@ do
 	assert(projected[6101] == nil and projected[6102] == nil and not plate._shown and not plate._valid,
 		"a rejected registration stays hidden and frees its slot")
 	rejectWidget3D = nil
-	npReconcile()
+	E.Nameplates.NpReconcile()
 	assert(projected[6102] and projected[6102] ~= plate and projected[6102]._shown,
 		"reconcile retries with a new widget even at the cap")
 
@@ -1130,23 +1192,23 @@ do
 
 	-- Drive the projected widgets through the same event bus as the client.
 	-- Exercise opt-in paths separately so baseline budgets remain comparable.
-	local old, oldSync = settings, npOps.castSync
-	settings = deepCopy(old)
-	settings.npShowCast, settings.npCastTimer, settings.npCastSpark = true, true, true
-	settings.npCastReplace, settings.npCastScale, settings.npCastIcon = true, 1.15, "left"
-	settings.npCastList, settings.npCastChannel = "Frost=#f08040", true
-	settings.npAuraEvents, settings.npAuraTimers, settings.npAuraControl = true, true, true
-	settings.npAuraExpire, settings.npAuraAlign, settings.npAuraBuffs = 5, "center", true
-	settings.npMaxDebuffs, settings.npAuraPerRow = 12, 4
-	settings.npNameAlign, settings.npSmoothTarget, settings.npTargetScale = "center", true, 1.25
-	settings.npArrows, settings.npTexture, settings.npThresholds = "both", "shine", "20,35"
-	settings.npAbsorb, settings.npHpInside, settings.npCriticalGlow = true, true, true
+	local old, oldSync = E.Config.profile, E.Nameplates.ops.castSync
+	E.Config.profile = E.Formatting.DeepCopy(old)
+	E.Config.profile.npShowCast, E.Config.profile.npCastTimer, E.Config.profile.npCastSpark = true, true, true
+	E.Config.profile.npCastReplace, E.Config.profile.npCastScale, E.Config.profile.npCastIcon = true, 1.15, "left"
+	E.Config.profile.npCastList, E.Config.profile.npCastChannel = "Frost=#f08040", true
+	E.Config.profile.npAuraEvents, E.Config.profile.npAuraTimers, E.Config.profile.npAuraControl = true, true, true
+	E.Config.profile.npAuraExpire, E.Config.profile.npAuraAlign, E.Config.profile.npAuraBuffs = 5, "center", true
+	E.Config.profile.npMaxDebuffs, E.Config.profile.npAuraPerRow = 12, 4
+	E.Config.profile.npNameAlign, E.Config.profile.npSmoothTarget, E.Config.profile.npTargetScale = "center", true, 1.25
+	E.Config.profile.npArrows, E.Config.profile.npTexture, E.Config.profile.npThresholds = "both", "shine", "20,35"
+	E.Config.profile.npAbsorb, E.Config.profile.npHpInside, E.Config.profile.npCriticalGlow = true, true, true
 	local h
-	npOps.castSync = function(handle, ...)
+	E.Nameplates.ops.castSync = function(handle, ...)
 		if handle.w == projected[6103] then h=handle end
 		return oldSync(handle, ...)
 	end
-	applyNameplatesSettings()
+	E.Nameplates.ApplyNameplatesSettings()
 	assert(peOn["EVENT_OBJECT_BUFF_CHANGED|6103"], "plate claims personal aura events")
 	FIRE("EVENT_MOB_ACTION_PROGRESS_START", { id=6103, name={ws="Frost"}, duration=3200, isChannel=true })
 	assert(h and h.castData and h.extras.CastTime.on and h.extras.CastSpark.on and not h.nameW._shown,
@@ -1156,36 +1218,36 @@ do
 	-- Unlike the four initial XDB slots, slots 5+ can be created after
 	-- setLayout. They need their first placement even on a plain left row.
 	local ids = {}
-	settings.npArrows, settings.npAuraAlign, settings.npAuraPerRow = "off", "left", 12
-	settings.npDebuffsOnlyMine, settings.npDebuffSize = false, 16
-	settings.npEnemyNpcWidth = 100
-	applyNameplatesSettings()
+	E.Config.profile.npArrows, E.Config.profile.npAuraAlign, E.Config.profile.npAuraPerRow = "off", "left", 12
+	E.Config.profile.npDebuffsOnlyMine, E.Config.profile.npDebuffSize = false, 16
+	E.Config.profile.npEnemyNpcWidth = 100
+	E.Nameplates.ApplyNameplatesSettings()
 	for i=1,12 do
 		ids[i] = addBuff(6103, {positive=false, remainingMs=4000})
 		FIRE("EVENT_OBJECT_BUFF_ADDED", {objectId=6103, buffId=ids[i], isNeedVisualize=true})
 	end
-	npDrainAuras(common.GetAbsTimeMs())
+	E.Nameplates.NpDrainAuras(common.GetAbsTimeMs())
 	local pl = h.debuffs[5].w._pl
-	assert(pl.posX == h.pad+4*npDebuffRowH() and pl.posY == 0 and pl.sizeX == npDebuffIcon(),
+	assert(pl.posX == h.pad+4*E.Nameplates.NpDebuffRowH() and pl.posY == 0 and pl.sizeX == E.Nameplates.NpDebuffIcon(),
 		"first render places the fifth and subsequent slots on a single left-aligned row")
 	for _, id in ipairs(ids) do removeBuff(6103,id) end
 	ids = {}
-	settings.npArrows, settings.npAuraAlign, settings.npAuraPerRow = "both", "center", 4
-	applyNameplatesSettings()
+	E.Config.profile.npArrows, E.Config.profile.npAuraAlign, E.Config.profile.npAuraPerRow = "both", "center", 4
+	E.Nameplates.ApplyNameplatesSettings()
 	for i=1,7 do
 		ids[i] = addBuff(6103, {positive=true, remainingMs=4000})
 		FIRE("EVENT_OBJECT_BUFF_ADDED", { objectId=6103, buffId=ids[i], isNeedVisualize=true })
 	end
 	local start = common.GetAbsTimeMs()
-	npDrainAuras(start)
+	E.Nameplates.NpDrainAuras(start)
 	assert(h.debuffEntries and #h.debuffEntries == 7 and h.debuffs[7].w._shown
 		and h.extras.Aura7Time.on, "events create additional slots with timers")
 	local base = h.sceneW
 	setTarget(6103)
 	assert(h.wantSceneW > base and h.sceneW == base, "target resize starts at the last applied width")
-	npTimerTick(start+70)
+	E.Nameplates.NpTimerTick(start+70)
 	assert(h.sceneW > base and h.sceneW < h.wantSceneW, "only the active transition interpolates")
-	npTimerTick(start+150)
+	E.Nameplates.NpTimerTick(start+150)
 	assert(h.sceneW == h.wantSceneW and h.debuffs[7].w._pl.posX == h.debuffEntries[7].x
 		and h.debuffs[7].w._pl.posY == h.debuffEntries[7].y, "custom placement survives target scaling")
 	setTarget(nil)
@@ -1193,27 +1255,28 @@ do
 	assert(not h.castData and not h.extras.CastTime.on and h.nameW._shown, "FINISH restores all name widgets")
 	for _, bid in ipairs(ids) do removeBuff(6103,bid) end
 	FIRE("EVENT_OBJECT_BUFF_REMOVED", {objectId=6103, buffId=ids[1]})
-	npDrainAuras(start+250)
+	E.Nameplates.NpDrainAuras(start+250)
 	assert(not h.debuffs[7].w._shown and not h.timedAuras and not h.extras.Aura7Time.on, "remove event clears timed row")
-	settings, npOps.castSync = old, oldSync
-	applyNameplatesSettings()
+	E.Config.profile, E.Nameplates.ops.castSync = old, oldSync
+	E.Nameplates.ApplyNameplatesSettings()
 	assert(not peOn["EVENT_OBJECT_BUFF_CHANGED|6103"], "plate releases personal events on disable")
 	print("nameplate optional casts, scaling, aura events and wrapping: passed")
 
-	npDestroyPlates()
+	E.Nameplates.NpDestroyPlates()
 	assert(next(projected) == nil, "teardown leaves no projected widgets")
 	print("nameplate scene lifecycle: passed")
 end
 
-dofile("tests/plate_preview.lua")
+dofile("tests/integration/name_backdrop.lua")
+dofile("tests/integration/plate_preview.lua")
 
 do
-	settings.nameplatesEnabled = false
-	applyNameplatesSettings()
-	resetAuraBars()
-	settings.showPlayerAuraBars, settings.showTargetAuraBars = true, true
-	settings.auraBarPlayerWhitelist = { "Measured player" }
-	settings.auraBarTargetWhitelist = { "Measured target" }
+	E.Config.profile.nameplatesEnabled = false
+	E.Nameplates.ApplyNameplatesSettings()
+	E.AuraBars.ResetAuraBars()
+	E.Config.profile.showPlayerAuraBars, E.Config.profile.showTargetAuraBars = true, true
+	E.Config.profile.auraBarPlayerWhitelist = { "Measured player" }
+	E.Config.profile.auraBarTargetWhitelist = { "Measured target" }
 	local id, other = 6201, 6202
 	addObj(id, { enemy = true })
 	addObj(other, { enemy = true })
@@ -1222,7 +1285,7 @@ do
 	local targetBuff = addBuff(id, { name = "Measured target", expiresAt = expiresAt, producer = AVATAR })
 	setTarget(id)
 	run(600, 16)
-	local playerBar, targetBar = wtPlayerAuraBarList[1], wtTargetAuraBarList[1]
+	local playerBar, targetBar = E.AuraBars.wtPlayerAuraBarList[1], E.AuraBars.wtTargetAuraBarList[1]
 	assert(playerBar.state.buffId == playerBuff and targetBar.state.buffId == targetBuff,
 		"both aura stacks populate from their initial snapshot")
 	local firstLabel = targetBar.state.timeText
@@ -1251,46 +1314,46 @@ do
 	assert(auraReads == 1 and auraBatches == 1 and targetBar.state.stackCount == 3,
 		"coalesce the burst and paint the new stack count")
 
-	settings.auraBarTargetWhitelist[1] = "Unmatched aura"
-	bumpAuraListVersion()
+	E.Config.profile.auraBarTargetWhitelist[1] = "Unmatched aura"
+	E.AuraBars.BumpAuraListVersion()
 	run(560, 16)
 	assert(not targetBar.state.buffId, "an in-place whitelist edit repaints without a buff event")
-	settings.auraBarTargetWhitelist[1] = { name = "Measured target", mineOnly = true }
-	bumpAuraListVersion()
+	E.Config.profile.auraBarTargetWhitelist[1] = { name = "Measured target", mineOnly = true }
+	E.AuraBars.BumpAuraListVersion()
 	run(560, 16)
 	assert(targetBar.state.buffId == targetBuff, "a Mine filter can use the fallback caster of a cached buff")
 
-	settings.auraBarTargetWhitelist[2] = "Transient aura"
-	settings.auraBarTargetSortMethod = "INDEX"
-	bumpAuraListVersion()
+	E.Config.profile.auraBarTargetWhitelist[2] = "Transient aura"
+	E.Config.profile.auraBarTargetSortMethod = "INDEX"
+	E.AuraBars.BumpAuraListVersion()
 	local added = { targetBuff }
 	for i = 2, 5 do
 		added[i] = addBuff(id, { name = "Transient aura", remainingMs = 0, durationMs = 0 })
 		FIRE("EVENT_OBJECT_BUFF_ADDED", { objectId = id, buffId = added[i], isNeedVisualize = true })
 	end
-	settings.auraBarTargetPriority = { "Measured target" }
-	applyAllRefresh()
+	E.Config.profile.auraBarTargetPriority = { "Measured target" }
+	E.Config.ApplyAllRefresh()
 	run(560, 16)
 	for i = 1, #added do
-		assert(wtTargetAuraBarList[i].state.buffId == added[i], "INDEX keeps engine order within each priority")
+		assert(E.AuraBars.wtTargetAuraBarList[i].state.buffId == added[i], "INDEX keeps engine order within each priority")
 	end
 	removeBuff(id, added[5])
 	FIRE("EVENT_OBJECT_BUFF_REMOVED", { objectId = id, buffId = added[5], isNeedVisualize = true })
 	run(560, 16)
-	assert(not wtTargetAuraBarList[5].state.buffId, "a removal event clears the removed aura at the next slice")
+	assert(not E.AuraBars.wtTargetAuraBarList[5].state.buffId, "a removal event clears the removed aura at the next slice")
 	removeBuff(id, added[4])
 	run(2600, 16)
-	assert(not wtTargetAuraBarList[4].state.buffId, "the periodic read repairs an isolated missing removal event")
+	assert(not E.AuraBars.wtTargetAuraBarList[4].state.buffId, "the periodic read repairs an isolated missing removal event")
 
-	tooltipActiveRec = targetBar
-	wtBuffTooltip:Show(true)
+	E.Auras.tooltipActiveRec = targetBar
+	E.Auras.wtBuffTooltip:Show(true)
 	setTarget(other)
-	assert(not wtTargetAuraBars._shown and not wtBuffTooltip._shown and not tooltipActiveRec,
+	assert(not E.AuraBars.wtTargetAuraBars._shown and not E.Auras.wtBuffTooltip._shown and not E.Auras.tooltipActiveRec,
 		"changing the target immediately clears the old bars and their tooltip")
 	setTarget(id)
 	setTarget(AVATAR)
-	settings.auraBarTargetWhitelist = { "Measured player" }
-	bumpAuraListVersion()
+	E.Config.profile.auraBarTargetWhitelist = { "Measured player" }
+	E.AuraBars.BumpAuraListVersion()
 	run(600, 16)
 	assert(playerBar.state.buffId == playerBuff and targetBar.state.buffId == playerBuff,
 		"rapid retargeting leaves both stacks displaying the current self target")
@@ -1304,7 +1367,7 @@ do
 		"self targeting shares the read through both subscribers")
 
 	FIRE("EVENT_INTERFACE_TOGGLE", { toggleTarget = ENUM_InterfaceToggle_Target_All, hide = true })
-	assert(not wtPlayerAuraBars._shown and not wtTargetAuraBars._shown, "hiding the UI hides both stacks")
+	assert(not E.AuraBars.wtPlayerAuraBars._shown and not E.AuraBars.wtTargetAuraBars._shown, "hiding the UI hides both stacks")
 	world.buffs[playerBuff].stackCount = 5
 	resetCounters()
 	counting = true
@@ -1317,7 +1380,7 @@ do
 		"showing again captures changes that occurred while hidden")
 	world.buffs[playerBuff].stackCount = 6
 	FIRE("EVENT_AVATAR_CREATED", {})
-	assert(not wtPlayerAuraBars._shown, "avatar recreation drops old snapshots even for the same object id")
+	assert(not E.AuraBars.wtPlayerAuraBars._shown, "avatar recreation drops old snapshots even for the same object id")
 	run(600, 16)
 	assert(playerBar.state.stackCount == 6, "avatar recreation reloads the visible buffs")
 	print("aura bars lifecycle: passed")
@@ -1328,11 +1391,11 @@ end
 --------------------------------------------------------------------------------
 do
 	world.raid = buildRaid()
-	settings.groupRaidWidth, settings.groupRaidHeight = 160, 50
-	settings.groupFrameDetails = true
+	E.Config.profile.groupRaidWidth, E.Config.profile.groupRaidHeight = 160, 50
+	E.Config.profile.groupFrameDetails = true
 	FIRE("EVENT_RAID_APPEARED", {})
 	run(600, 16)
-	assert(wtRaidSlot[24]._shown and wtRaidSlot[24]._pl.sizeX == settings.groupRaidWidth,
+	assert(E.Group.wtRaidSlot[24]._shown and E.Group.wtRaidSlot[24]._pl.sizeX == E.Config.profile.groupRaidWidth,
 		"Custom dimensions render a full raid in the shared frame pool")
 	local result = scenario("S12 raid 24, resized frames and distance indicators, 10 s combat", function()
 		run(10000, 16, raidLoad())
@@ -1352,155 +1415,155 @@ do
 	setTarget(nil)
 	FIRE("EVENT_RAID_DISAPPEARED", {})
 	run(600, 16)
-	castIconByName.sample = { tex = "sample" }
-	settings.groupFrameShowSelf, settings.useStockParty = false, true
-	settings.groupFrameHorizontal, settings.groupAuraTimers = false, true
-	settings.groupFrameMana, settings.groupFrameHP = true, true
-	settings.showBardBuffs, settings.showPlayer, settings.showTargetAuraBars = false, false, false
+	E.Cast.castIconByName.sample = { tex = "sample" }
+	E.Config.profile.groupFrameShowSelf, E.Config.profile.useStockParty = false, true
+	E.Config.profile.groupFrameHorizontal, E.Config.profile.groupAuraTimers = false, true
+	E.Config.profile.groupFrameMana, E.Config.profile.groupFrameHP = true, true
+	E.Config.profile.showBardBuffs, E.Config.profile.showPlayer, E.Config.profile.showTargetAuraBars = false, false, false
 	test("party")
-	assert(muiTest.party and wtPartyGroup._shown and not roleUnit.party1 and not next(partyMembers))
-	local height = select(2, groupFrameSize("party")) + 2
-	assert(wtPartyGroup._pl.sizeY == 24 + 5 * height)
-	settings.groupFrameShowSelf = true
-	applyAllRefresh()
-	assert(wtPartyGroup._pl.sizeY == 24 + 6 * height)
+	assert(E.TestMode.active.party and E.Group.wtPartyGroup._shown and not E.UnitEvents.roleUnit.party1 and not next(E.Roster.partyMembers))
+	local height = select(2, E.Group.GroupFrameSize("party")) + 2
+	assert(E.Group.wtPartyGroup._pl.sizeY == 24 + 5 * height)
+	E.Config.profile.groupFrameShowSelf = true
+	E.Config.ApplyAllRefresh()
+	assert(E.Group.wtPartyGroup._pl.sizeY == 24 + 6 * height)
 	test("raid")
-	assert(not muiTest.party and muiTest.raid and not wtPartyGroup._shown and wtRaidGroup._shown)
-	assert(not roleUnit.raid1 and not next(raidMembers) and settings.useStockParty)
-	assert(wtRaidGroup._pl.sizeX == 4 * (settings.groupRaidWidth + 2))
-	settings.groupFrameHorizontal = true
-	applyAllRefresh()
-	assert(wtRaidGroup._pl.sizeX == 6 * (settings.groupRaidWidth + 2))
+	assert(not E.TestMode.active.party and E.TestMode.active.raid and not E.Group.wtPartyGroup._shown and E.Group.wtRaidGroup._shown)
+	assert(not E.UnitEvents.roleUnit.raid1 and not next(E.Roster.raidMembers) and E.Config.profile.useStockParty)
+	assert(E.Group.wtRaidGroup._pl.sizeX == 4 * (E.Config.profile.groupRaidWidth + 2))
+	E.Config.profile.groupFrameHorizontal = true
+	E.Config.ApplyAllRefresh()
+	assert(E.Group.wtRaidGroup._pl.sizeX == 6 * (E.Config.profile.groupRaidWidth + 2))
 	local result = scenario("S13 animated test raid, 24 members, 10 s", function() run(10000, 16) end)
 	assert(not result.EC["raid.GetMembers"] and not result.EC["common.EnablePersonalEvent"])
 	assert(not result.WC.CreateChildByDesc, "steady preview must reuse the existing sample slots")
 	local widgets = widgetSeq
 	test("raid")
-	assert(not muiTest and not wtRaidGroup._shown)
+	assert(not E.TestMode.active and not E.Group.wtRaidGroup._shown)
 	test("raid")
 	assert(widgetSeq == widgets, "second activation reuses all raid clones")
 	for _, key in ipairs({ "player", "target", "pet", "tot", "cast", "buffs", "auras",
 			"class", "bard", "exp", "rep", "spark", "nameplates" }) do
 		test(key)
-		assert(muiTest[key], key)
+		assert(E.TestMode.active[key], key)
 	end
 	run(6000, 16)
-	assert(wtTargetGroup._shown and wtPetGroup._shown and wtToTGroup._shown and wtPlayerGroup._shown)
-	assert(wtPlayerCastBar._shown and wtTargetCastBar._shown and not playerCast.active)
-	assert(wtTargetAuraBars._shown and wtTargetAuraBarList[1].state.shown and wtPlayerBuffs[1].state.shown)
-	assert(wtClassBar._shown and wtBardBuffsFrame._shown and wtBardBuffSlot.attackOwn.state.buffId)
-	assert(wtExpBar._shown and wtRepBar._shown and wtSparkBar._shown)
-	assert(not roleUnit.target and not settings.showBardBuffs and not settings.showPlayer)
+	assert(E.Target.wtTargetGroup._shown and E.Target.wtPetGroup._shown and E.Target.wtToTGroup._shown and E.Player.wtPlayerGroup._shown)
+	assert(E.Player.wtPlayerCastBar._shown and E.Target.wtTargetCastBar._shown and not E.Cast.playerCast.active)
+	assert(E.AuraBars.wtTargetAuraBars._shown and E.AuraBars.wtTargetAuraBarList[1].state.shown and E.Player.wtPlayerBuffs[1].state.shown)
+	assert(E.ClassBar.wtClassBar._shown and E.ClassBar.wtBardBuffsFrame._shown and E.ClassBar.wtBardBuffSlot.attackOwn.state.buffId)
+	assert(E.DataBars.wtExpBar._shown and E.DataBars.wtRepBar._shown and E.DataBars.wtSparkBar._shown)
+	assert(not E.UnitEvents.roleUnit.target and not E.Config.profile.showBardBuffs and not E.Config.profile.showPlayer)
 	resetCounters()
 	counting = true
-	OnReactionMuiUnitLmb({ active = true, sender = "PlayerGroup" })
-	OnReactionMuiUnitRmb({ active = true, sender = "PlayerGroup" })
-	OnReactionMuiUnitLmb({ active = true, sender = "SampleRaid1" })
-	OnReactionMuiBuffRmb({ active = true, sender = "PlayerBuffSlot1" })
-	OnReactionMuiBuffRmb({ active = true, sender = "PlayerAuraBar1" })
-	OnReactionMuiSparkLmb({ active = true })
+	E.UnitMenu.OnReactionMuiUnitLmb({ active = true, sender = "PlayerGroup" })
+	E.UnitMenu.OnReactionMuiUnitRmb({ active = true, sender = "PlayerGroup" })
+	E.UnitMenu.OnReactionMuiUnitLmb({ active = true, sender = "SampleRaid1" })
+	E.Auras.OnReactionMuiBuffRmb({ active = true, sender = "PlayerBuffSlot1" })
+	E.Auras.OnReactionMuiBuffRmb({ active = true, sender = "PlayerAuraBar1" })
+	E.DataBars.OnReactionMuiSparkLmb({ active = true })
 	counting = false
-	assert(not unitMenuActiveFrame and not EC["avatar.TargetSelf"] and not EC["avatar.SelectTarget"])
+	assert(not E.UnitMenu.unitMenuActiveFrame and not EC["avatar.TargetSelf"] and not EC["avatar.SelectTarget"])
 	assert(not EC["object.RemoveBuff"] and not EC["common.GetStateManagedAddons"])
-	local slot = wtBardBuffSlot.attackOwn.slot
-	settings.bardBuffsIconSize = 48
-	settings.auraBarTargetMax, settings.auraBarTargetHeight, settings.auraBarTargetWidth = 3, 26, 277
-	applyAllRefresh()
-	assert(slot == wtBardBuffSlot.attackOwn.slot and slot._pl.sizeY == 48)
-	assert(#wtTargetAuraBarList == 3 and wtTargetAuraBarList[3].bar._pl.sizeX == 277)
-	assert(wtTargetAuraBarList[3].bar._pl.sizeY == 26)
+	local slot = E.ClassBar.wtBardBuffSlot.attackOwn.slot
+	E.Config.profile.bardBuffsIconSize = 48
+	E.Config.profile.auraBarTargetMax, E.Config.profile.auraBarTargetHeight, E.Config.profile.auraBarTargetWidth = 3, 26, 277
+	E.Config.ApplyAllRefresh()
+	assert(slot == E.ClassBar.wtBardBuffSlot.attackOwn.slot and slot._pl.sizeY == 48)
+	assert(#E.AuraBars.wtTargetAuraBarList == 3 and E.AuraBars.wtTargetAuraBarList[3].bar._pl.sizeX == 277)
+	assert(E.AuraBars.wtTargetAuraBarList[3].bar._pl.sizeY == 26)
 	FIRE("EVENT_INTERFACE_TOGGLE", { toggleTarget = ENUM_InterfaceToggle_Target_All, hide = true })
 	run(800, 16)
-	assert(not wtPlayerGroup._shown and not wtRaidGroup._shown and not wtTargetAuraBars._shown)
+	assert(not E.Player.wtPlayerGroup._shown and not E.Group.wtRaidGroup._shown and not E.AuraBars.wtTargetAuraBars._shown)
 	FIRE("EVENT_INTERFACE_TOGGLE", { toggleTarget = ENUM_InterfaceToggle_Target_All, hide = false })
-	assert(wtPlayerGroup._shown and wtRaidGroup._shown and wtTargetAuraBars._shown and wtExpBar._shown)
+	assert(E.Player.wtPlayerGroup._shown and E.Group.wtRaidGroup._shown and E.AuraBars.wtTargetAuraBars._shown and E.DataBars.wtExpBar._shown)
 	world.raid = buildRaid()
 	FIRE("EVENT_RAID_APPEARED", {})
 	run(500, 16)
-	assert(not muiTest.raid and muiTest.target and wtRaidSlot[24]._shown and roleUnit.raid1 == AVATAR)
+	assert(not E.TestMode.active.raid and E.TestMode.active.target and E.Group.wtRaidSlot[24]._shown and E.UnitEvents.roleUnit.raid1 == AVATAR)
 	test("party")
-	assert(not muiTest.party and wtRaidSlot[24]._shown)
+	assert(not E.TestMode.active.party and E.Group.wtRaidSlot[24]._shown)
 	setTarget(MOB)
 	obj(AVATAR).combat = true
 	FIRE("EVENT_OBJECT_COMBAT_STATUS_CHANGED", { objectId = AVATAR, inCombat = true })
-	assert(not muiTest and wtTargetGroup._shown and roleUnit.target == MOB)
-	assert(not wtPlayerGroup._shown and not wtTargetAuraBars._shown and not wtBardBuffsFrame._shown)
-	assert(not wtPlayerCastBar._shown and not wtPlayerBuffs.preview and not wtToTBuffs.preview)
+	assert(not E.TestMode.active and E.Target.wtTargetGroup._shown and E.UnitEvents.roleUnit.target == MOB)
+	assert(not E.Player.wtPlayerGroup._shown and not E.AuraBars.wtTargetAuraBars._shown and not E.ClassBar.wtBardBuffsFrame._shown)
+	assert(not E.Player.wtPlayerCastBar._shown and not E.Player.wtPlayerBuffs.preview and not E.Target.wtToTBuffs.preview)
 	test("target")
-	assert(not muiTest, "combat blocks tests")
+	assert(not E.TestMode.active, "combat blocks tests")
 	obj(AVATAR).combat = false
 	test("target")
 	test("off")
-	assert(not muiTest and wtTargetGroup._shown, "restore live target even after a missed combat exit")
+	assert(not E.TestMode.active and E.Target.wtTargetGroup._shown, "restore live target even after a missed combat exit")
 	world.raid = nil
 	FIRE("EVENT_RAID_DISAPPEARED", {})
 	run(600, 16)
 	test("raid")
-	groupToolsEditMode(true)
-	assert(muiTest.raid and wtRaidGroup._pl.sizeX == 6 * (settings.groupRaidWidth + 2))
-	groupToolsEditMode(false)
-	assert(muiTest.raid and wtRaidGroup._shown)
-	OnReactionMuiTestExit({ active = true })
-	assert(not muiTest and not wtRaidGroup._shown, "badge ends the entire preview")
+	E.Group.GroupToolsEditMode(true)
+	assert(E.TestMode.active.raid and E.Group.wtRaidGroup._pl.sizeX == 6 * (E.Config.profile.groupRaidWidth + 2))
+	E.Group.GroupToolsEditMode(false)
+	assert(E.TestMode.active.raid and E.Group.wtRaidGroup._shown)
+	E.TestMode.OnReactionMuiTestExit({ active = true })
+	assert(not E.TestMode.active and not E.Group.wtRaidGroup._shown, "badge ends the entire preview")
 	test("raid")
-	settings.useStockRaid = true
+	E.Config.profile.useStockRaid = true
 	E.Config:ApplySettings({ groupVisible = true, raidSwitch = true, stock = true })
-	assert(not muiTest and not wtRaidGroup._shown, "switching to stock ends a running raid test")
-	settings.useStockRaid = false
+	assert(not E.TestMode.active and not E.Group.wtRaidGroup._shown, "switching to stock ends a running raid test")
+	E.Config.profile.useStockRaid = false
 	E.Config:ApplySettings({ groupVisible = true, raidSwitch = true, stock = true })
-	groupToolsEditMode(true)
-	assert(wtRaidGroup._shown, "automatic mover samples still work")
+	E.Group.GroupToolsEditMode(true)
+	assert(E.Group.wtRaidGroup._shown, "automatic mover samples still work")
 	test("party")
 	obj(AVATAR).combat = true
 	FIRE("EVENT_OBJECT_COMBAT_STATUS_CHANGED", { objectId = AVATAR, inCombat = true })
-	assert(not muiTest and not wtPartyGroup._shown and not wtRaidGroup._shown,
+	assert(not E.TestMode.active and not E.Group.wtPartyGroup._shown and not E.Group.wtRaidGroup._shown,
 		"combat also hides automatic samples in movers")
-	groupToolsEditMode(false)
+	E.Group.GroupToolsEditMode(false)
 	obj(AVATAR).combat = false
 	test("party")
 	test("buffs")
 	test("auras")
 	FIRE("EVENT_AVATAR_CREATED", {})
-	assert(not muiTest and not wtPartyGroup._shown and not wtPlayerBuffs.preview
-		and not wtTargetAuraBarList.preview, "world re-entry clears the test session")
+	assert(not E.TestMode.active and not E.Group.wtPartyGroup._shown and not E.Player.wtPlayerBuffs.preview
+		and not E.AuraBars.wtTargetAuraBarList.preview, "world re-entry clears the test session")
 	-- Direct time probes do not advance the global simulation or shift
 	-- other scenarios. Cover both countdown resolutions and the expiry.
-	settings.showPlayerAuraBars = true
-	settings.auraBarPlayerWhitelist = { "Timer probe" }
+	E.Config.profile.showPlayerAuraBars = true
+	E.Config.profile.auraBarPlayerWhitelist = { "Timer probe" }
 	local expiry = clockMs + 1500
 	local probe = addBuff(AVATAR, { name = "Timer probe", expiresAt = expiry })
-	resetAuraBars()
-	refreshPlayerAuraBars(clockMs)
-	local state = wtPlayerAuraBarList[1].state
+	E.AuraBars.ResetAuraBars()
+	E.AuraBars.RefreshPlayerAuraBars(clockMs)
+	local state = E.AuraBars.wtPlayerAuraBarList[1].state
 	assert(state.buffId == probe and state.lastTimeTick == 11)
-	aurasOnFrameTick(expiry - 1000)
+	E.AuraBars.AurasOnFrameTick(expiry - 1000)
 	assert(state.lastTimeTick == 11, "exact second boundary")
-	aurasOnFrameTick(expiry - 999)
+	E.AuraBars.AurasOnFrameTick(expiry - 999)
 	assert(state.lastTimeTick == 9, "first tenth of the final second")
-	aurasOnFrameTick(expiry - 95)
+	E.AuraBars.AurasOnFrameTick(expiry - 95)
 	assert(state.lastTimeTick == 0, "jump over overdue timer ticks")
-	aurasOnFrameTick(expiry)
+	E.AuraBars.AurasOnFrameTick(expiry)
 	assert(state.lastTimeTick == -1 and state.timeText == "", "expired timer is cleared")
 	print("animated test mode: passed")
 end
 
 -- Profile transitions and targeted text updates on the bound form.
 do
-	local original, count = avatar.GetExperience, settings.maxBuffs
-	settings.maxBuffs = count == 5 and 6 or 5
-	applyAllRefresh()
-	assert(#wtPlayerBuffs == 2 * settings.maxBuffs and #wtTargetBuffs == #wtPlayerBuffs)
-	settings.maxBuffs = count
-	applyAllRefresh()
-	assert(#wtPlayerBuffs == 2 * count and #wtToTBuffs == 12)
+	local original, count = avatar.GetExperience, E.Config.profile.maxBuffs
+	E.Config.profile.maxBuffs = count == 5 and 6 or 5
+	E.Config.ApplyAllRefresh()
+	assert(#E.Player.wtPlayerBuffs == 2 * E.Config.profile.maxBuffs and #E.Target.wtTargetBuffs == #E.Player.wtPlayerBuffs)
+	E.Config.profile.maxBuffs = count
+	E.Config.ApplyAllRefresh()
+	assert(#E.Player.wtPlayerBuffs == 2 * count and #E.Target.wtToTBuffs == 12)
 	avatar.GetExperience = function() return { currentExp = 25, currentLevelExp = 0, nextLevelExp = 100 } end
-	local label = wtExpBar:GetChildChecked("BarText", false)
+	local label = E.DataBars.wtExpBar:GetChildChecked("BarText", false)
 	local text
 	label.SetVal = function(_, _, value) text = userMods.FromWString(value) end
-	settings.showExpBar, settings.expBarTextFmt = true, "cur_next"
-	initDataBars()
+	E.Config.profile.showExpBar, E.Config.profile.expBarTextFmt = true, "cur_next"
+	E.DataBars.InitDataBars()
 	assert(text and text:find("/", 1, true))
-	settings.expBarTextFmt = "pct"
+	E.Config.profile.expBarTextFmt = "pct"
 	E.Config:ApplyChanges({ "expBarTextFmt" })
 	frame(16)
 	assert(text == "25%", "unchanged XP must still render the new text format")
@@ -1528,39 +1591,39 @@ do
 		end
 		error("missing handle " .. name)
 	end
-	enterFixators()
+	E.Fixators.EnterFixators()
 	drag("^LibMoverHandle")
 	assert(drops == 1, "only LibMovers confirms its drop")
 	drag("^DragBar$")
 	assert(drops == 2, "only AceGUI confirms its drop")
-	exitFixators()
+	E.Fixators.ExitFixators()
 	print("AceGUI and LibMovers drop ownership: passed")
 end
 
 -- Exercise real placements and projection reuse, outside the measured scenarios.
 do
-	local old, units, target = settings, world.units, world.target
-	npDestroyPlates()
+	local old, units, target = E.Config.profile, world.units, world.target
+	E.Nameplates.NpDestroyPlates()
 	setTarget(nil)
-	local attach, fade = npOps.attach, npOps.fadeIn
+	local attach, fade = E.Nameplates.ops.attach, E.Nameplates.ops.fadeIn
 	local interact, title = object.GetInteractorInfo, unit.GetTitle
 	local selectTarget, progress = unit.CanSelectTarget, unit.GetMobActionProgress
 	local mob, npc = 6110, 6111
 	local handles, fades, probes = {}, 0, 0
 	local vendor, npcTitle = true, ""
-	settings = deepCopy(old)
-	settings.nameplatesEnabled, settings.npShowCast, settings.npFadeIn = true, true, true
-	settings.npFriendlyNpcEnabled, settings.npFriendlyNpcNameOnly = true, true
-	settings.npTargetFullPlate, settings.npCastRecover = true, false
-	settings.npArrows = "both"
+	E.Config.profile = E.Formatting.DeepCopy(old)
+	E.Config.profile.nameplatesEnabled, E.Config.profile.npShowCast, E.Config.profile.npFadeIn = true, true, true
+	E.Config.profile.npFriendlyNpcEnabled, E.Config.profile.npFriendlyNpcNameOnly = true, true
+	E.Config.profile.npTargetFullPlate, E.Config.profile.npCastRecover = true, false
+	E.Config.profile.npArrows = "both"
 	world.units = { mob, npc }
 	addObj(mob, { enemy=true, combat=true, dist=3 })
 	addObj(npc, { name="Merchant", dist=6 })
 	object.GetInteractorInfo = function(id) if id == npc then return { isVendor=vendor } end end
 	unit.GetTitle = function(id) return { ws=id == npc and npcTitle or "" } end
-	npOps.attach = function(h,id) handles[id]=h; return attach(h,id) end
-	npOps.fadeIn = function(...) fades=fades+1; return fade(...) end
-	applyNameplatesSettings()
+	E.Nameplates.ops.attach = function(h,id) handles[id]=h; return attach(h,id) end
+	E.Nameplates.ops.fadeIn = function(...) fades=fades+1; return fade(...) end
+	E.Nameplates.ApplyNameplatesSettings()
 	setTarget(mob)
 	local m, n = handles[mob], handles[npc]
 	local function geometry(h)
@@ -1571,16 +1634,16 @@ do
 	local markBottom = n.mark._pl.posY + n.mark._pl.sizeY
 	assert(n.mark._shown and n.mark._pl.posY > 0 and markBottom <= n.nameW._pl.posY)
 	for _, key in ipairs({"npClassBadge","npRoleBadge","npGuild","npTitle","npWarFlag","npObjective"}) do
-		settings[key] = true
-		applyNameplatesSettings()
+		E.Config.profile[key] = true
+		E.Nameplates.ApplyNameplatesSettings()
 		assert(geometry(m) == full and geometry(n) == named, key.." reserved space without content")
-		settings[key] = false
+		E.Config.profile[key] = false
 	end
-	settings.npTitle, npcTitle = true, "Vendor"
-	applyNameplatesSettings()
+	E.Config.profile.npTitle, npcTitle = true, "Vendor"
+	E.Nameplates.ApplyNameplatesSettings()
 	assert(geometry(m) == full and n.extras.Detail.text == npcTitle and n.extras.Detail.y >= markBottom)
 	npcTitle = ""
-	npReconcile()
+	E.Nameplates.NpReconcile()
 	assert(geometry(n) == named and not n.extras.Detail.on, "empty title releases the detail row")
 	local height = n.w._pl.sizeY
 	vendor = false
@@ -1597,37 +1660,42 @@ do
 	FIRE("EVENT_MOB_ACTION_PROGRESS_START", { id=mob, name={ws="Frost"}, duration=5000 })
 	local before = fades
 	unit.CanSelectTarget = function(id) return id ~= mob end
-	npReconcile()
+	E.Nameplates.NpReconcile()
 	assert(projected[mob] == m.w and m.cast._shown, "a transient selection miss keeps the cast")
 	unit.CanSelectTarget = selectTarget
-	npReconcile()
-	FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
-	assert(fades == before and handles[mob].cast._shown, "rebind without fading out an active cast")
+	E.Nameplates.NpReconcile()
 	unit.GetMobActionProgress = function(id)
 		assert(id == mob and not object.IsPlayer(id))
 		probes = probes+1
 		return { name={ws="Frost"}, duration=5000, progress=1200 }
 	end
+	setTarget(mob)
+	FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
+	assert(probes == 1 and fades == before and handles[mob].cast._shown and E.Cast.targetCast.active
+		and E.Cast.targetCast.startMs == clockMs-1200, "rebind resumes the live cast on both surfaces without fading")
+	probes = 0
 	FIRE("EVENT_UNITS_CHANGED", { despawned={mob} })
-	assert(not projected[mob] and not mobCasts[mob])
+	assert(not projected[mob] and not E.Cast.mobCasts[mob] and not E.Cast.targetCast.active)
 	local gone = world.objs[mob]
 	world.objs[mob] = nil
 	FIRE("EVENT_MOB_ACTION_PROGRESS_START", { id=mob, name={ws="Late"}, duration=5000 })
 	world.objs[mob] = gone
 	FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
-	assert(probes == 1 and fades == before and handles[mob].cast._shown and mobCasts[mob].progress == 1200)
+	assert(probes == 1 and fades == before and handles[mob].cast._shown and E.Cast.mobCasts[mob].progress == 1200
+		and E.Cast.targetCast.active)
+	setTarget(nil)
 	unit.CanSelectTarget = function(id) return id ~= mob end
-	npReconcile()
+	E.Nameplates.NpReconcile()
 	clockMs = clockMs + 350
-	npReconcile()
+	E.Nameplates.NpReconcile()
 	assert(not projected[mob], "persistent selection loss still removes the plate")
 	unit.CanSelectTarget = selectTarget
-	npReconcile()
+	E.Nameplates.NpReconcile()
 	assert(handles[mob].cast._shown)
 	FIRE("EVENT_UNITS_CHANGED", { despawned={mob} })
 	unit.GetMobActionProgress = function() probes = probes+1 end
 	FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
-	assert(probes == 2 and not handles[mob].cast._shown and not mobCasts[mob],
+	assert(probes == 2 and not handles[mob].cast._shown and not E.Cast.mobCasts[mob],
 		"the client has no remaining cast to resume")
 	FIRE("EVENT_MOB_ACTION_PROGRESS_START", { id=mob, name={ws="Frost"}, duration=5000 })
 	FIRE("EVENT_UNITS_CHANGED", { despawned={mob} })
@@ -1638,62 +1706,162 @@ do
 	FIRE("EVENT_UNITS_CHANGED", { despawned={mob} })
 	addObj(mob, { player=true, name="Ally" })
 	FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
-	assert(projected[mob] and not handles[mob].cast._shown and probes == 2 and not mobCasts[mob],
+	assert(projected[mob] and not handles[mob].cast._shown and probes == 2 and not E.Cast.mobCasts[mob],
 		"an ally reusing the caster id never inherits its cast")
-	npDestroyPlates()
-	settings, world.units = old, units
+
+	-- A START can precede the first attachment. A second spawn of an
+	-- already attached id must establish the live action independently.
+	FIRE("EVENT_UNITS_CHANGED", { despawned={mob} })
+	addObj(mob, { enemy=true, name="First" })
+	FIRE("EVENT_MOB_ACTION_PROGRESS_START", { id=mob, name={ws="Frost"}, duration=5000 })
+	FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
+	setTarget(mob)
+	assert(probes == 2 and handles[mob].cast._shown and E.Cast.targetCast.active,
+		"first spawn retains the new mob's early START without a probe")
+	addObj(mob, { enemy=true, name="Second" })
+	FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
+	assert(probes == 3 and not handles[mob].cast._shown and not E.Cast.mobCasts[mob] and not E.Cast.targetCast.active,
+		"same-type id reuse after a lost despawn clears the selected target as well as the plate")
+	setTarget(nil)
+	setTarget(mob)
+	assert(not E.Cast.targetCast.active, "retargeting cannot revive a previous mob's action")
+	E.Config.profile.npShowCast = false
+	FIRE("EVENT_MOB_ACTION_PROGRESS_START", { id=mob, name={ws="Frost"}, duration=5000 })
+	unit.GetMobActionProgress = function(id)
+		assert(id == mob)
+		return { name={ws="Fire"}, duration=2500, progress=100 }
+	end
+	addObj(mob, { enemy=true, name="Third" })
+	FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
+	assert(not handles[mob].cast._shown and E.Cast.targetCast.active and E.Cast.targetCast.name == "Fire",
+		"the target frame follows the replacement's live action even when plate casts are hidden")
+	setTarget(nil)
+	FIRE("EVENT_MOB_ACTION_PROGRESS_FINISH", { id=mob })
+	E.Nameplates.NpDestroyPlates()
+	E.Config.profile, world.units = old, units
 	setTarget(target)
 	world.objs[mob], world.objs[npc] = nil, nil
-	npOps.attach, npOps.fadeIn = attach, fade
+	E.Nameplates.ops.attach, E.Nameplates.ops.fadeIn = attach, fade
 	object.GetInteractorInfo, unit.GetTitle = interact, title
 	unit.CanSelectTarget, unit.GetMobActionProgress = selectTarget, progress
 	print("nameplate per-unit layout, interaction marks and cast continuity: passed")
 end
 
+-- Cast ownership survives plate filtering, but never transfers to a reused id.
+do
+	local old, units, target = E.Config.profile, world.units, world.target
+	local progress, mob = unit.GetMobActionProgress, 6114
+	E.Nameplates.NpDestroyPlates()
+	setTarget(nil)
+	E.Config.profile, world.units = E.Formatting.DeepCopy(old), { mob }
+	local cfg, probes, action = E.Config.profile, 0, nil
+	cfg.npShowCast, cfg.npCastRecover, cfg.npTargetFullPlate = true, false, false
+	unit.GetMobActionProgress = function(id)
+		assert(id == mob)
+		probes = probes+1
+		return action
+	end
+	local function start()
+		FIRE("EVENT_MOB_ACTION_PROGRESS_START", { id=mob, name={ws="Old"}, duration=5000 })
+		assert(E.Cast.targetCast.active and E.Cast.targetCast.name == "Old")
+	end
+	for _, filter in ipairs({"type", "distance", "disabled"}) do
+		cfg.nameplatesEnabled, cfg.npEnemyNpcEnabled = filter ~= "disabled", filter ~= "type"
+		addObj(mob, { enemy=true, dist=filter == "distance" and 2000 or 3 })
+		E.Nameplates.ApplyNameplatesSettings()
+		setTarget(mob)
+		-- The world list alone can introduce a distant unit on initial load.
+		if filter ~= "distance" then FIRE("EVENT_UNITS_CHANGED", { spawned={mob} }) end
+		assert(not E.Nameplates.npRoster:Get(mob))
+		start()
+		local before = probes
+		addObj(mob, { enemy=true, dist=3 })
+		FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
+		assert(probes == before+1 and not E.Cast.targetCast.active and not E.Cast.mobCasts[mob],
+			"repeated spawn clears an unseen caster on the target frame: "..filter)
+		cfg.nameplatesEnabled, cfg.npEnemyNpcEnabled = true, true
+		E.Nameplates.ApplyNameplatesSettings()
+		assert(not E.Nameplates.npRoster:Get(mob).h.cast._shown and probes == before+1,
+			"restoring the plate cannot revive the old cast: "..filter)
+		setTarget(nil)
+		FIRE("EVENT_UNITS_CHANGED", { despawned={mob} })
+	end
+	cfg.nameplatesEnabled = false
+	E.Nameplates.ApplyNameplatesSettings()
+	setTarget(mob)
+	local before = probes
+	start()
+	FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
+	assert(probes == before and E.Cast.targetCast.active, "a first hidden spawn retains its early START")
+	action = { name={ws="New"}, duration=4000, progress=500 }
+	FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
+	assert(probes == before+1 and E.Cast.targetCast.active and E.Cast.targetCast.name == "New",
+		"a returning hidden target resumes the live action without a plate")
+	FIRE("EVENT_AVATAR_ZONE_CHANGED", {})
+	assert(not next(E.Nameplates.seenUnits) and not next(E.Nameplates.returningCasters)
+		and not E.Cast.mobCasts[mob] and not E.Cast.targetCast.active, "zone change drops cast ownership")
+	action = nil
+	for _, early in ipairs({false, true}) do
+		FIRE("EVENT_AVATAR_ZONE_CHANGED", {})
+		if early then start() end
+		E.Nameplates.NpReconcile()
+		if not early then start() end
+		addObj(mob, { enemy=true, dist=3 })
+		FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
+		assert(not E.Cast.targetCast.active and not E.Cast.mobCasts[mob],
+			"disabled from login: periodic sync observes a target even if already casting")
+	end
+	setTarget(nil)
+	E.Config.profile, world.units, unit.GetMobActionProgress = old, units, progress
+	world.objs[mob] = nil
+	setTarget(target)
+	print("hidden caster id reuse, early START and zone cleanup: passed")
+end
+
 -- #13: cast and aura events can precede the despawn notification.
 do
-	local old, units, target = settings, world.units, world.target
-	npDestroyPlates()
+	local old, units, target = E.Config.profile, world.units, world.target
+	E.Nameplates.NpDestroyPlates()
 	setTarget(nil)
-	local mob, handle, attach = 6112, nil, npOps.attach
-	npOps.attach = function(h,id) handle=h; return attach(h,id) end
-	settings, world.units = deepCopy(old), { mob }
-	settings.nameplatesEnabled, settings.npShowCast, settings.npShowDebuffs = true, true, true
-	settings.npCastTimer = true
+	local mob, handle, attach = 6112, nil, E.Nameplates.ops.attach
+	E.Nameplates.ops.attach = function(h,id) handle=h; return attach(h,id) end
+	E.Config.profile, world.units = E.Formatting.DeepCopy(old), { mob }
+	E.Config.profile.nameplatesEnabled, E.Config.profile.npShowCast, E.Config.profile.npShowDebuffs = true, true, true
+	E.Config.profile.npCastTimer = true
 	local function start()
 		FIRE("EVENT_MOB_ACTION_PROGRESS_START", { id=mob, name={ws="Frost"}, duration=5000 })
 	end
 	for _, events in ipairs({false, true}) do
 		for _, scale in ipairs({1.2, 1}) do
-			settings.npAuraEvents, settings.npCastScale = events, scale
+			E.Config.profile.npAuraEvents, E.Config.profile.npCastScale = events, scale
 			addObj(mob, { enemy=true, dist=3 })
 			local buff = addBuff(mob, { positive=false, caster=AVATAR })
-			applyNameplatesSettings()
+			E.Nameplates.ApplyNameplatesSettings()
 			assert(handle.debuffs[1].w._shown)
 			setTarget(mob)
 			local width = handle.fullW
 			FIRE("EVENT_OBJECT_BUFF_CHANGED", { objectId=mob, buffId=buff })
 			world.objs[mob] = nil
 			start()
-			npDrainAuras(common.GetAbsTimeMs())
-			assert(not mobCasts[mob] and not targetCast.active and not handle.cast._shown and handle.fullW == width,
+			E.Nameplates.NpDrainAuras(common.GetAbsTimeMs())
+			assert(not E.Cast.mobCasts[mob] and not E.Cast.targetCast.active and not handle.cast._shown and handle.fullW == width,
 				"late START neither paints the missing unit nor seeds the next cast")
 			FIRE("EVENT_UNITS_CHANGED", { despawned={mob} })
 			setTarget(nil)
 			start()
 			addObj(mob, { enemy=true, noBuffManager=true })
 			FIRE("EVENT_UNITS_CHANGED", { spawned={mob} })
-			npReconcile()
-			assert(not mobCasts[mob] and not handle.cast._shown and not handle.debuffs[1].w._shown,
+			E.Nameplates.NpReconcile()
+			assert(not E.Cast.mobCasts[mob] and not handle.cast._shown and not handle.debuffs[1].w._shown,
 				"an enemy reusing the id has no stale cast or debuffs")
 			width = handle.fullW
 			start()
-			assert(handle.cast._shown and mobCasts[mob] and (handle.fullW > width) == (scale > 1),
+			assert(handle.cast._shown and E.Cast.mobCasts[mob] and (handle.fullW > width) == (scale > 1),
 				"a live mob without a buff manager can still cast")
-			local snapshot, scaled = mobCasts[mob], handle.fullW
+			local snapshot, scaled = E.Cast.mobCasts[mob], handle.fullW
 			world.objs[mob] = nil
 			FIRE("EVENT_MOB_ACTION_PROGRESS_FREEZE", { id=mob, progress=1200 })
-			assert(not mobCasts[mob] and not snapshot.frozen and not handle.castData.frozen,
+			assert(not E.Cast.mobCasts[mob] and not snapshot.frozen and not handle.castData.frozen,
 				"late FREEZE never rewrites the snapshot or the visible cast")
 			FIRE("EVENT_MOB_ACTION_PROGRESS_FINISH", { id=mob })
 			assert(not handle.cast._shown and handle.fullW == scaled, "late FINISH hides without rescaling")
@@ -1701,10 +1869,55 @@ do
 			world.buffs[buff] = nil
 		end
 	end
-	npDestroyPlates()
-	settings, world.units, npOps.attach = old, units, attach
+	E.Nameplates.NpDestroyPlates()
+	E.Config.profile, world.units, E.Nameplates.ops.attach = old, units, attach
 	setTarget(target)
 	print("nameplate late casts, missing buff manager and reused ids: passed")
+end
+
+do
+	local old, units, target = E.Config.profile, world.units, world.target
+	local class, getVar = world.objs[AVATAR].class, avatar.GetVariableInfo
+	local mob, vars, reads = 6113, {}, 0
+	E.Nameplates.NpDestroyPlates()
+	setTarget(nil)
+	E.Config.profile, world.units = E.Formatting.DeepCopy(old), { mob }
+	E.Config.profile.nameplatesEnabled, E.Config.profile.npClassResources = true, true
+	world.objs[AVATAR].class = "BARD"
+	avatar.GetVariableInfo = function(alias) reads=reads+1; return vars[alias] end
+	E.ClassBar.RefreshClassBarOnAvatarCreated()
+	addObj(mob, { enemy=true, dist=4 })
+	E.Nameplates.ApplyNameplatesSettings()
+	setTarget(mob)
+	local h = E.Nameplates.npRoster:Get(mob).h
+	reads = 0
+	vars.Drive = { id=3001, value=3, maxValue=5 }
+	FIRE("EVENT_VARIABLE_ADDED", { sysName="Drive", id=3001 })
+	assert(reads == 1 and E.ClassBar.NpClassResource() == "3/5" and E.ClassBar.wtClassBar._shown
+		and h.extras.ClassResource.w._shown and h.extras.ClassResource.text == "3/5", "Drive appears on ADDED")
+	FIRE("EVENT_VARIABLE_VALUE_CHANGED", { sysName="Drive", id=3001, delta=1 })
+	assert(reads == 2 and E.ClassBar.NpClassResource() == "3/5" and h.extras.ClassResource.text == "3/5")
+	FIRE("EVENT_VARIABLE_ADDED", { sysName="QuestCounter", id=3002 })
+	FIRE("EVENT_VARIABLE_ADDED", { sysName="PriestFaith", id=3003 })
+	FIRE("EVENT_VARIABLE_REMOVED", { id=3002 })
+	assert(reads == 2, "unrelated variables never re-read class resources")
+	vars.Drive = nil
+	FIRE("EVENT_VARIABLE_REMOVED", { id=3001 })
+	assert(reads == 3 and not E.ClassBar.NpClassResource() and not E.ClassBar.wtClassBar._shown
+		and not h.extras.ClassResource.w._shown, "id-only REMOVED clears both Drive displays")
+	world.objs[AVATAR].class = "PRIEST"
+	vars.PriestFaith, vars.PriestZeal = { id=3003, value=1 }, { id=3004, value=2, maxValue=5 }
+	E.ClassBar.RefreshClassBarOnAvatarCreated()
+	assert(E.ClassBar.NpClassResource() == "7/15")
+	vars.PriestFaith = nil
+	FIRE("EVENT_VARIABLE_REMOVED", { id=3003 })
+	assert(E.ClassBar.NpClassResource() == "6/15", "removing a priest source refreshes the synthetic counter")
+	E.Nameplates.NpDestroyPlates()
+	E.Config.profile, world.units, world.objs[mob] = old, units, nil
+	world.objs[AVATAR].class, avatar.GetVariableInfo = class, getVar
+	E.ClassBar.RefreshClassBarOnAvatarCreated()
+	setTarget(target)
+	print("class resource variable lifecycle and filtering: passed")
 end
 
 do
@@ -1720,12 +1933,12 @@ do
 	end
 	setTarget(nil)
 	world.objs[AVATAR].class = "DRUID"
-	refreshClassBarOnAvatarCreated()
-	assert(not wtClassBar._shown and peOn[event .. "|" .. AVATAR] == 1)
+	E.ClassBar.RefreshClassBarOnAvatarCreated()
+	assert(not E.ClassBar.wtClassBar._shown and peOn[event .. "|" .. AVATAR] == 1)
 	local function update(value, limit, expected)
 		pool = { value = value, limit = limit }
 		FIRE(event, { id = AVATAR })
-		assert(wtClassBar._shown == (expected ~= nil) and npClassResource() == expected)
+		assert(E.ClassBar.wtClassBar._shown == (expected ~= nil) and E.ClassBar.NpClassResource() == expected)
 	end
 	update(nil, 100)
 	update(50, 0)
@@ -1747,7 +1960,7 @@ do
 	local setups, setup = 0, E.Group.Setup
 	E.Group.Setup = function(self) setups = setups + 1; setup(self) end
 	local listeners = #regs
-	Init()
+	E:Init()
 	E:Register()
 	FIRE("EVENT_AVATAR_CREATED", {})
 	FIRE("EVENT_AVATAR_CREATED", {})
@@ -1766,12 +1979,15 @@ do
 		assert(child(platesForm, name)._notifications == 0, "release the stock " .. name .. " visibility subscription")
 	end
 	assert(E.stopped and not E.Config.pendingRef and not frameHandler and not next(peOn))
+	assert(not next(E.Nameplates.seenUnits) and not next(E.Nameplates.returningCasters) and not next(E.Cast.mobCasts))
 	for name in pairs(reactions) do assert(not name:match("^mui_"), name) end
 	for _, r in ipairs(regs) do
-		assert(r.e ~= "EVENT_GROUP_CHANGED" and r.e ~= "EVENT_UNIT_LEVEL_CHANGED"
-			and r.h ~= OnGroupRaidDndPick and r.h ~= OnAddonLoadStateChanged, r.e)
+		assert(r.e ~= "EVENT_GROUP_CHANGED" and r.e ~= "EVENT_UNIT_LEVEL_CHANGED" and r.e ~= "EVENT_UNITS_CHANGED"
+			and r.h ~= E.Group.OnGroupRaidDndPick and r.h ~= E.Stock.OnAddonLoadStateChanged, r.e)
 	end
-	refreshParty = function() late = late + 1 end
+	E.Group.RefreshParty = function() late = late + 1 end
+	E.Config.ApplyAllRefresh = function() late = late + 1 end
+	E.Config.muiData.callbacks:Fire("OnProfileChanged", E.Config.muiData, "Default")
 	E:Shutdown()
 	run(5000, 16)
 	assert(late == 0 and not next(peOn) and not frameHandler)
@@ -1854,7 +2070,7 @@ end
 local BUDGET = {
 	S1  = { engine =   1131, widget =    957, delivered =    20, frameMax =  72, windowMax =    72, recoveries =  0 },
 	S2  = { engine =  14367, widget =   9668, delivered =   696, frameMax = 159, windowMax =   243, recoveries =  2 },
-	S3  = { engine =  62664, widget =  26413, delivered = 13562, frameMax =  99, windowMax =   176, recoveries =  1 },
+	S3  = { engine =  56397, widget =  26413, delivered = 13562, frameMax =  99, windowMax =   176, recoveries =  1 },
 	-- Hiding the old aura holder immediately costs one call in the target-change window.
 	S3h = { engine =  19893, widget =   7774, delivered =  4384, frameMax = 116, windowMax =   210, recoveries =  2 },
 	S5  = { engine =   2607, widget =   2466, delivered =    42, frameMax = 132, windowMax =   197, recoveries = 11 },
@@ -1868,7 +2084,7 @@ local BUDGET = {
 	-- widget 10722 -> 10760: the layout of a plate now places the HP text too
 	-- (to the right of the bar, the name line is the name's) - two calls per
 	-- layout pass, none per tick.
-	S4  = { engine =  18262, widget =   9529, delivered =   160, frameMax =  87, windowMax =   617, recoveries = 10 },
+	S4  = { engine =  17348, widget =   9529, delivered =   160, frameMax =  87, windowMax =   617, recoveries = 10 },
 	-- The 18.0 slot snapshot reduces engine calls from 11602 to 10678.
 	-- The heaviest window still creates and paints the opening's first cells.
 	S10 = { engine =   9632, widget =   9517, delivered =   894, frameMax =  78, windowMax =  4303, recoveries =  0 },
@@ -1877,6 +2093,15 @@ local BUDGET = {
 	S12 = { engine =  11988, widget =   2972, delivered =  2190, frameMax =  86, windowMax =   223, recoveries =  0 },
 }
 local METRICS = { "engine", "widget", "delivered", "frameMax", "windowMax", "recoveries" }
+
+-- PERF_VERBOSE groups engine and widget calls by the path under Scripts.
+-- The 60-plate scene exercises both Auras.lua files in one sample.
+for _, r in ipairs(results) do
+	if r.name:match("^S4 ") then
+		assert(r.byMod["Shared/Auras"] and r.byMod["Modules/Nameplates/Auras"] and not r.byMod.Auras,
+			"PERF_VERBOSE must distinguish same-named modules")
+	end
+end
 
 local verbose = os.getenv("PERF_VERBOSE") == "1"
 local fails, checks = 0, 0

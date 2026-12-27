@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<WidgetPanel>
+<WidgetButton>
 	<Name>MoverHandle</Name>
 	<Priority>8995</Priority>
 	<Children>
@@ -16,5 +16,12 @@
 	<TransparentInput>false</TransparentInput>
 	<PickChildrenOnly>false</PickChildrenOnly>
 	<clipContent>false</clipContent>
-	<ReactionRightClick>lib_mover_options</ReactionRightClick>
-</WidgetPanel>
+	<Variants>
+		<Item>
+			<Reaction>lib_mover_select</Reaction>
+			<ReactionRightClick>lib_mover_options</ReactionRightClick>
+			<ReactionOnUp>true</ReactionOnUp>
+		</Item>
+	</Variants>
+	<useDefaultSounds>false</useDefaultSounds>
+</WidgetButton>

@@ -19,12 +19,6 @@
 
 Global( "Locales", {} )
 
--- LibAce migration (docs/history/libace-migration.md §3): locale resolution rides
--- AceLocale-3.0. Language files stay EXACTLY as they are (rus.lua is
--- re-encoded to CP1251 by CI — its format must not change): they keep
--- populating Locales.<lang>, and on the first L.KEY access we feed those
--- tables into AceLocale (eng as the default locale, the engine language on
--- top) and cache the read proxy. Missing keys keep the "?KEY?" marker.
 local AceLocale = LibStub( "AceLocale-3.0" )
 
 local activeLocale = nil

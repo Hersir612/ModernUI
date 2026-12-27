@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetScrollableContainer>
+	<Name>MuiDepositScroll_Classic</Name>
+	<Priority>10</Priority>
+	<scrollBar href="../AceGUI/Themes/Classic/AceGUIVisBar.(WidgetGlideScrollBar).xdb" />
+	<elementsInterval>0</elementsInterval>
+	<border href="../AceGUI/Themes/Classic/AceGUIScrollBorder.(WidgetPanel).xdb" />
+	<widgetsArrangement>WIDGETS_ARRANGEMENT_T2B</widgetsArrangement>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Size>280</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Size>360</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+</WidgetScrollableContainer>

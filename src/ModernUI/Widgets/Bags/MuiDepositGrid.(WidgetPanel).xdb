@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetPanel>
+	<Name>MuiDepositGrid</Name>
+	<Priority>10</Priority>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_LOW</Align><Size>1</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><Size>1</Size></Y>
+	</Placement>
+	<TransparentInput>false</TransparentInput>
+	<PickChildrenOnly>true</PickChildrenOnly>
+	<clipContent>true</clipContent>
+	<Visible>false</Visible>
+</WidgetPanel>

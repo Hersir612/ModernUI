@@ -24,4 +24,3 @@ uploads/
 # Python bytecode from the helper scripts
 __pycache__/
 *.pyc
-/tests/emulator/reports/

@@ -34,6 +34,10 @@
 		<Item href="Bags/BankFrame.(WidgetPanel).xdb" />
 		<Item href="Bags/BagsCount.(WidgetPanel).xdb" />
 		<Item href="Bags/BagsStockBg.(WidgetPanel).xdb" />
+		<Item href="Bags/MuiDepositGrid.(WidgetPanel).xdb" />
+		<Item href="Bags/MuiDepositScroll.(WidgetScrollableContainer).xdb" />
+		<Item href="Bags/MuiDepositScroll_ElvUI.(WidgetScrollableContainer).xdb" />
+		<Item href="Bags/MuiDepositScroll_Classic.(WidgetScrollableContainer).xdb" />
 		<Item href="Common/TestModeExit.(WidgetButton).xdb" />
 		<Item href="UI/UIButton.(WidgetButton).xdb" />
 		<Item href="UI/UICheckbox.(WidgetButton).xdb" />

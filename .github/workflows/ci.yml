@@ -45,7 +45,7 @@ jobs:
       - name: Package and scan both encodings
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          python3 scripts/package.py "$GITHUB_REF_NAME" "$GITHUB_SHA"
+          python3 scripts/package.py "$GITHUB_REF_NAME" "$(git rev-parse HEAD)"
           gitleaks dir dist --max-archive-depth 1 --redact --ignore-gitleaks-allow --no-banner
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: startsWith(github.ref, 'refs/tags/')
@@ -71,5 +71,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           version="${GITHUB_REF_NAME#v}"
+          IFS=. read -r major minor patch <<< "$version"
+          alternate=utf8
+          if (( 10#$major < 3 || (10#$major == 3 && 10#$minor < 23) )); then
+            alternate=cp1251
+          fi
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "ModernUI $version" --notes-file notes.md \
-            "ModernUI-$version.zip" "ModernUI-$version-cp1251.zip"
+            "ModernUI-$version.zip" "ModernUI-$version-$alternate.zip"

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
-local lib = LibStub:NewLibrary("LibMovers-Allods-1.0", 5)
+local lib = LibStub:NewLibrary("LibMovers-Allods-1.0", 6)
 if not lib then return end
 
 local Mode = {}
@@ -258,12 +258,11 @@ function Mode:Pick(params)
 	if self.drag or not entry then return end
 	local rect = entry.target.read()
 	if not rect then return end
-	self.selected = entry
 	self:ShowRect(entry, rect)
 	self.drag = { entry = entry, original = rect, x = params.posX, y = params.posY }
 	entry.handle:DNDConfirmPickAttempt()
 	common.SetCursor("drag")
-	if self.view then self.view:Select(entry) end
+
 end
 
 function Mode:DragTo(params)
@@ -358,6 +357,7 @@ function Mode:Enter()
 	end
 	if self.view then self.view:Open() end
 	common.RegisterReactionHandler(self.optionsReaction, "lib_mover_options")
+	common.RegisterReactionHandler(self.selectReaction, "lib_mover_select")
 	return true
 end
 
@@ -366,6 +366,7 @@ function Mode:Exit(apply)
 	self:CancelDrag(true)
 	self.active, self.selected = false, nil
 	common.UnRegisterReactionHandler(self.optionsReaction, "lib_mover_options")
+	common.UnRegisterReactionHandler(self.selectReaction, "lib_mover_select")
 	for event, handler in pairs(self.events) do common.UnRegisterEventHandler(handler, event) end
 	for _, entry in ipairs(self.entries) do self:ShowRect(entry, nil) end
 	self.entries, self.sources = {}, {}
@@ -394,6 +395,19 @@ function lib:New(host)
 			end
 		end,
 	}
+	mode.selectReaction = function(params)
+		if not mode.active or mode.drag or not params or not params.active then return end
+		for _, entry in ipairs(mode.entries) do
+			if entry.source and entry.handle:GetName() == params.sender then
+				local rect = entry.target.read()
+				if not rect then return end
+				mode.selected = entry
+				mode:ShowRect(entry, rect)
+				if mode.view then mode.view:Select(entry) end
+				return
+			end
+		end
+	end
 	mode.optionsReaction = function(params)
 		if not host.onOptions or not params or not params.active then return end
 		for _, entry in ipairs(mode.entries) do

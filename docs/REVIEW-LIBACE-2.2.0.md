@@ -54,7 +54,7 @@ AddonDesc и моделирует объекты, события и кадры. 
 
 В обоих проектах прошли `scripts/check.sh`, `scripts/lint.sh` и `scripts/test.sh`.
 В LibAce прошли 555 проверок и 16 из 16 проверок AceProbe. Дополнительно
-`tests/profiles.lua` подтвердил совместимость с ModernUI v75 и ModernBossMod v6.
+тест профилей LibAce подтвердил совместимость с ModernUI v75 и ModernBossMod v6.
 В ModernUI прошли 1 184 функциональные проверки, сценарии загрузки полного
 аддона и 70 проверок производительности по 14 сценариям.
 

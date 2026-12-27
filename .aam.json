@@ -6,8 +6,8 @@
     "manifest": true,
     "lua": [
       {
-        "file": "Scripts/Globals.lua",
-        "assignment": "local VERSION"
+        "file": "Scripts/Core/State.lua",
+        "assignment": "E.VERSION"
       }
     ]
   }

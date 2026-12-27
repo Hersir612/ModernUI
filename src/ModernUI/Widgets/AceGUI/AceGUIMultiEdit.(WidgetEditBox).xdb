@@ -20,6 +20,8 @@
 	<Cursor2Layer href="AceGUICursor2.(WidgetLayerSimpleTexture).xdb#xpointer(/WidgetLayerSimpleTexture)" />
 	<CursorWidth>2</CursorWidth>
 	<CursorChangeTimeMs>500</CursorChangeTimeMs>
+	<scrollBar href="AceGUIVisBar.(WidgetGlideScrollBar).xdb" />
+	<ReactionChanged>acegui_edit_changed</ReactionChanged>
 	<ReactionEsc>acegui_edit_esc</ReactionEsc>
 	<selectionLayer href="AceGUISelect.(WidgetLayerSimpleTexture).xdb#xpointer(/WidgetLayerSimpleTexture)" />
 	<TextStyle>
