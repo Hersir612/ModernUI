@@ -4,6 +4,10 @@ local ClassBar = E.ClassBar
 local Config = E.Config
 local TestMode = E.TestMode
 
+local function tracker()
+	return Config.profile.classPanels.BARD.tracker
+end
+
 --------------------------------------------------------------------------------
 -- ModernUI :: BardBuffs
 --
@@ -196,7 +200,7 @@ local _lookBg, _lookTimer = nil, nil
 
 function ClassBar.ApplyBardBuffsLook()
 	if not ClassBar.wtBardBuffsFrame then return end
-	local a = tonumber( Config.profile and Config.profile.bardBuffsAlpha ) or 0.30
+	local a = tonumber( Config.profile and tracker().bardBuffsAlpha ) or 0.30
 	if a < 0 then a = 0 elseif a > 1 then a = 1 end
 	local base = Config.profile and Config.profile.colors and Config.profile.colors.groupBg
 	local r, g, b = base and base.r or 0, base and base.g or 0, base and base.b or 0
@@ -205,7 +209,7 @@ function ClassBar.ApplyBardBuffsLook()
 		_lookBg = { r = r, g = g, b = b, a = a }
 		ClassBar.wtBardBuffsFrame:SetBackgroundColor( _lookBg )
 	end
-	local timerOn = not (Config.profile and Config.profile.bardBuffsShowTimer == false)
+	local timerOn = not (Config.profile and tracker().bardBuffsShowTimer == false)
 	if timerOn ~= _lookTimer then
 		_lookTimer = timerOn
 		for _, rec in pairs( ClassBar.wtBardBuffSlot ) do
@@ -223,7 +227,7 @@ function ClassBar.BindBardBuffs()
 	if not desc then return end
 	template:Show(false)
 
-	local iconSize  = math.max( 16, math.min( 96, Config.profile.bardBuffsIconSize or 32 ) )
+	local iconSize  = math.max( 16, math.min( 96, tracker().bardBuffsIconSize or 32 ) )
 	if iconSize == appliedIconSize then return end
 	appliedIconSize = iconSize
 	local fillWidth = 100
@@ -347,7 +351,7 @@ function ClassBar.RefreshBardBuffs()
 		if ClassBar.wtBardBuffsFrame then ClassBar.wtBardBuffsFrame:Show(false) end
 		return
 	end
-	if E.Visibility.uiHidden or not (preview or Config.profile.showBardBuffs) then
+	if E.Visibility.uiHidden or not (preview or tracker().showBardBuffs) then
 		if ClassBar.wtBardBuffsFrame then ClassBar.wtBardBuffsFrame:Show(false) end
 		return
 	end
@@ -356,19 +360,20 @@ function ClassBar.RefreshBardBuffs()
 	-- 14 lookups + table replace. Skipped after the first build unless cleared.
 	if not next( NAME_TO_CATEGORY ) then buildNameMap() end
 
-	if appliedIconSize ~= Config.profile.bardBuffsIconSize then ClassBar.BindBardBuffs() end
+	if appliedIconSize ~= tracker().bardBuffsIconSize then ClassBar.BindBardBuffs() end
 	local nowMs = common.GetAbsTimeMs()
 	local snap = preview and sampleSong( nowMs ) or snapshotBuffsByCategory()
+	local settings = tracker()
 
-	applyBuffToSlot( "attackAlien",  Config.profile.showBardBuffsAttack  and snap.attackAlien  or nil, nowMs )
-	applyBuffToSlot( "attackOwn",    Config.profile.showBardBuffsAttack  and snap.attackOwn    or nil, nowMs )
-	applyBuffToSlot( "attackProxy",  Config.profile.showBardBuffsAttack  and snap.attackProxy  or nil, nowMs )
-	applyBuffToSlot( "defenseAlien", Config.profile.showBardBuffsDefense and snap.defenseAlien or nil, nowMs )
-	applyBuffToSlot( "defenseOwn",   Config.profile.showBardBuffsDefense and snap.defenseOwn   or nil, nowMs )
-	applyBuffToSlot( "defenseProxy", Config.profile.showBardBuffsDefense and snap.defenseProxy or nil, nowMs )
+	applyBuffToSlot( "attackAlien",  settings.showBardBuffsAttack  and snap.attackAlien  or nil, nowMs )
+	applyBuffToSlot( "attackOwn",    settings.showBardBuffsAttack  and snap.attackOwn    or nil, nowMs )
+	applyBuffToSlot( "attackProxy",  settings.showBardBuffsAttack  and snap.attackProxy  or nil, nowMs )
+	applyBuffToSlot( "defenseAlien", settings.showBardBuffsDefense and snap.defenseAlien or nil, nowMs )
+	applyBuffToSlot( "defenseOwn",   settings.showBardBuffsDefense and snap.defenseOwn   or nil, nowMs )
+	applyBuffToSlot( "defenseProxy", settings.showBardBuffsDefense and snap.defenseProxy or nil, nowMs )
 
 	-- Gain row — single buff drives three icons via stackCount.
-	if Config.profile.showBardBuffsGain and snap.gainStack and snap.gainStack.texture then
+	if settings.showBardBuffsGain and snap.gainStack and snap.gainStack.texture then
 		local stack = snap.gainStack.stackCount or 1
 		if stack < 1 then stack = 1 elseif stack > 3 then stack = 3 end
 		for i = 1, 3 do
@@ -402,9 +407,9 @@ end
 function ClassBar.TickBardBuffs()
 	local preview = TestMode.active and TestMode.active.bard
 	if not preview and not bardAvatarId then return end
-	if E.Visibility.uiHidden or not (preview or Config.profile.showBardBuffs) then return end
+	if E.Visibility.uiHidden or not (preview or tracker().showBardBuffs) then return end
 	local nowMs = common.GetAbsTimeMs()
-	local timerOn = Config.profile.bardBuffsShowTimer ~= false
+	local timerOn = tracker().bardBuffsShowTimer ~= false
 	for _, rec in pairs( ClassBar.wtBardBuffSlot ) do
 		if rec and rec.slot and rec.state.buffId then
 			local exp = rec.state.expiresAt

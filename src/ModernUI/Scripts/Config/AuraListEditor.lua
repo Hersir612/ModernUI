@@ -42,6 +42,10 @@ local NO_COLOR = { r = 0.25, g = 0.25, b = 0.25, a = 0.90 }
 -- Active editor state.
 local _key = nil   -- settings key being edited
 local _win = nil   -- { frame, input, scroll, canvas, rows = { { cp, mine }, ... } }
+
+function Config.IsAuraListEditorOpen()
+	return _win ~= nil
+end
 -- Where the window stands; kept for the session, like the inspect window.
 local _winPos = { x = 620, y = 140 }
 

@@ -323,8 +323,8 @@ do
 		end)
 		load(BASE .. "Modules/ClassBar/BardBuffs.lua")
 
-		E.Config.profile.showBardBuffs = true    -- off by default; the tick bails without it
-		E.Config.profile.bardBuffsAlpha = 0.3
+		E.Config.profile.classPanels.BARD.tracker.showBardBuffs = true    -- off by default; the tick bails without it
+		E.Config.profile.classPanels.BARD.tracker.bardBuffsAlpha = 0.3
 		E.ClassBar.BindBardBuffs()
 		ok(frame.bg and frame.bg.a == 0.3 and frame.bg.r == E.Config.profile.colors.groupBg.r,
 			"bard: the backdrop is painted at the panel alpha (not left engine-white)")
@@ -334,11 +334,11 @@ do
 		ok(rightmost.posX + rightmost.sizeX <= frame.p.sizeX,
 			"bard: the third column sits inside the frame, not clipped past it")
 
-		E.Config.profile.bardBuffsAlpha = 0.6
+		E.Config.profile.classPanels.BARD.tracker.bardBuffsAlpha = 0.6
 		E.ClassBar.ApplyBardBuffsLook()
 		ok(frame.bg.a == 0.6, "bard: the alpha slider repaints the backdrop")
 
-		E.Config.profile.bardBuffsShowTimer = false
+		E.Config.profile.classPanels.BARD.tracker.bardBuffsShowTimer = false
 		E.ClassBar.ApplyBardBuffsLook()
 		local shownTimers, compactTouched = 0, false
 		for _, rec in pairs(E.ClassBar.wtBardBuffSlot) do
@@ -360,7 +360,7 @@ do
 		texts = 0
 		E.ClassBar.TickBardBuffs()
 		ok(texts == 0, "bard: with the timer off the tick writes no digits")
-		E.Config.profile.bardBuffsShowTimer = true
+		E.Config.profile.classPanels.BARD.tracker.bardBuffsShowTimer = true
 		E.ClassBar.ApplyBardBuffsLook()
 		E.ClassBar.TickBardBuffs()
 		ok(texts == 1 and rec.time.shown == true, "bard: with the timer on it does again")

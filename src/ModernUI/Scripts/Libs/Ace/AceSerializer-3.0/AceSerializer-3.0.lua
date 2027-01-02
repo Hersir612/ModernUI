@@ -7,7 +7,7 @@
 -- control-code format and the n==30 escape collision handling are preserved exactly.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceSerializer-3.0", 3
+local MAJOR, MINOR = "AceSerializer-3.0", 4
 local AceSerializer = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceSerializer then return end
 
@@ -17,6 +17,7 @@ local error, unpack = error, unpack
 local type, tostring, tonumber = type, tostring, tonumber
 local pairs, select, frexp = pairs, select, math.frexp
 local tconcat = table.concat
+local MAX_DEPTH, MAX_VALUES = 128, 4096
 
 ----------------------------------------------------------------- serialize
 local function SerializeStringHelper(ch)
@@ -36,7 +37,7 @@ local function SerializeStringHelper(ch)
 	end
 end
 
-local function SerializeValue(v, res, nres)
+local function SerializeValue(v, res, nres, active)
 	local t = type(v)
 	if t == "string" then
 		res[nres + 1] = "^S"
@@ -57,14 +58,18 @@ local function SerializeValue(v, res, nres)
 			nres = nres + 4
 		end
 	elseif t == "table" then
+		-- Reject a back edge, but serialize a shared acyclic subtree each time.
+		if active[v] then error("AceSerializer: cyclic table.") end
+		active[v] = true
 		nres = nres + 1
 		res[nres] = "^T"
 		for k, val in pairs(v) do
-			nres = SerializeValue(k, res, nres)
-			nres = SerializeValue(val, res, nres)
+			nres = SerializeValue(k, res, nres, active)
+			nres = SerializeValue(val, res, nres, active)
 		end
 		nres = nres + 1
 		res[nres] = "^t"
+		active[v] = nil
 	elseif t == "boolean" then
 		nres = nres + 1
 		res[nres] = v and "^B" or "^b"
@@ -78,11 +83,11 @@ local function SerializeValue(v, res, nres)
 end
 
 function AceSerializer:Serialize(...)
-	local serializeTbl = { "^1" }
+	local serializeTbl, active = { "^1" }, {}
 	local nres = 1
 	for i = 1, select("#", ...) do
 		local v = select(i, ...)
-		nres = SerializeValue(v, serializeTbl, nres)
+		nres = SerializeValue(v, serializeTbl, nres, active)
 	end
 	serializeTbl[nres + 1] = "^^"
 	return tconcat(serializeTbl, "", 1, nres + 1)
@@ -102,7 +107,7 @@ end
 local function readValue(iter, ctl, data, depth)
 	if not ctl then return nil, "missing terminator ('^^')." end
 	if ctl == "^S" then
-		if data:find("~[^@-}]") or data:find("~$") then return nil, "invalid escape." end
+		if data:find("~[^@-`z-}]") or data:find("~$") then return nil, "invalid escape." end
 		return (gsub(data, "~.", unescape))
 	elseif ctl == "^N" then
 		local value = tonumber(data)
@@ -113,7 +118,11 @@ local function readValue(iter, ctl, data, depth)
 		if marker ~= "^f" then return nil, "invalid float (expected '^f')." end
 		local m, e = tonumber(data), tonumber(exponent)
 		if not (m and e) then return nil, "invalid float mantissa/exponent." end
+		-- Scaling directly keeps a subnormal result when 2^e alone underflows.
+		if e < -1022 then return (m * 2 ^ -1022) * 2 ^ (e + 1022) end
 		return m * (2 ^ e)
+	elseif data ~= "" then
+		return nil, "unexpected data after " .. ctl .. "."
 	elseif ctl == "^B" then
 		return true
 	elseif ctl == "^b" then
@@ -121,17 +130,18 @@ local function readValue(iter, ctl, data, depth)
 	elseif ctl == "^Z" then
 		return nil
 	elseif ctl == "^T" then
-		if depth >= 128 then return nil, "table nesting limit exceeded." end
+		if depth >= MAX_DEPTH then return nil, "table nesting limit exceeded." end
 		local result = {}
 		while true do
 			local c, d = iter()
-			if c == "^t" then return result end
+			if c == "^t" and d == "" then return result end
 			local key, err = readValue(iter, c, d, depth + 1)
 			if err then return nil, err end
 			if key == nil or key ~= key then return nil, "invalid table key." end
 			c, d = iter()
 			local value, why = readValue(iter, c, d, depth + 1)
 			if why then return nil, why end
+			if value == nil then return nil, "invalid nil table value." end
 			result[key] = value
 		end
 	end
@@ -141,21 +151,22 @@ end
 function AceSerializer:Deserialize(str)
 	if type(str) ~= "string" then return false, "AceSerializer: expected a string." end
 	str = gsub(str, "[%c ]", "")
-	local iter = gmatch(str, "(^.)([^^]*)")
+	-- Capture the position as well so an unmatched final caret cannot be skipped.
+	local iter = gmatch(str, "(^.)([^^]*)()")
 	if str:sub(1, 3) ~= "^1^" or iter() ~= "^1" then
 		return false, "AceSerializer: supplied data is not AceSerializer-1 data."
 	end
 	local values, n = {}, 0
 	while true do
-		local ctl, data = iter()
+		local ctl, data, pos = iter()
 		if ctl == "^^" then
-			if data ~= "" or iter() then return false, "AceSerializer: trailing data." end
+			if data ~= "" or pos ~= #str + 1 then return false, "AceSerializer: trailing data." end
 			return true, unpack(values, 1, n)
 		end
 		local value, err = readValue(iter, ctl, data, 0)
 		if err then return false, "AceSerializer: " .. err end
 		-- Bound the number of return slots before calling unpack on imported data.
-		if n >= 4096 then return false, "AceSerializer: too many values." end
+		if n >= MAX_VALUES then return false, "AceSerializer: too many values." end
 		n = n + 1
 		values[n] = value
 	end
@@ -169,5 +180,7 @@ function AceSerializer:Embed(target)
 	self.embeds[target] = true
 	return target
 end
+
+for target in pairs(AceSerializer.embeds) do AceSerializer:Embed(target) end
 
 return AceSerializer

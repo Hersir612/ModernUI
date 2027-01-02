@@ -43,7 +43,7 @@ local function srcExp()
 	if type( x ) ~= "table" then return "" end
 	local base = x.currentLevelExp or 0
 	local span = (x.nextLevelExp or 0) - base
-	if span <= 0 then return (L.DT_EXP_MAX or "XP: max") end
+	if DataBars.AtExperienceCap( span ) then return (L.DT_EXP_MAX or "XP: max") end
 	local frac = ((x.currentExp or 0) - base) / span
 	if frac < 0 then frac = 0 elseif frac > 1 then frac = 1 end
 	return string.format( "%s %d%%", L.DT_EXP or "XP:", math.floor( frac * 100 + 0.5 ) )
@@ -86,7 +86,7 @@ end
 
 function DataBars.RefreshDataTexts( nowMs )
 	if not (Config.profile and DataBars.wtDataTexts) then return end
-	if not Config.profile.showDataTexts then
+	if E.Visibility.uiHidden or not Config.profile.showDataTexts then
 		if _lastTxt ~= false then
 			_lastTxt = false
 			DataBars.wtDataTexts:Show(false)

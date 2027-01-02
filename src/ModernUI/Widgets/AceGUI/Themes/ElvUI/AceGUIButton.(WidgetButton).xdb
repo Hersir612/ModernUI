@@ -10,7 +10,7 @@
 	</Children>
 	<!-- transparent BackLayer kept for guaranteed pickability (SetBackgroundColor on an
 	     EmptyScalingLayer); the state textures render on top of it. -->
-	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<BackLayer href="AceGUIEmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
 	<Placement>
 		<QuantumScale>false</QuantumScale>
 		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>120</Size></X>

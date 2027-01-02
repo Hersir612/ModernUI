@@ -7,6 +7,7 @@ local Minimap = E.Minimap
 local Portraits = E.Portraits
 
 local dependencies = {
+	classPanels = "class anchors",
 	aceTheme = "theme", decimalLength = "units data", numberPrefixStyle = "units data",
 	readyCheckFlash = "ready", showParty = "groupVisible partySwitch", showPet = "pet", showToT = "tot",
 	showPlayer = "player", showThreat = "target", maxBuffs = "slots player target tot anchors",
@@ -26,7 +27,7 @@ local dependencies = {
 }
 local categories = {
 	general = "", nameplates = "plates", bags = "bags", maps = "map",
-	datatexts = "texts", databars = "data", bard = "bard", tooltip = "",
+	datatexts = "texts", databars = "data", classPanels = "bard", tooltip = "",
 }
 local tabs = {
 	general = "units", colors = "units cast", group = "group", groupclicks = "",
@@ -64,6 +65,7 @@ end
 ---@field label string
 ---@field category string
 ---@field tab? string
+---@field tracker? boolean
 ---@field profileKey? string
 ---@field effects string
 ---@field defaultValue any
@@ -84,6 +86,7 @@ for _, row in ipairs( schema.rows ) do
 		local fields = Config.schema.sections[ section ] or {}
 		Config.schema.sections[ section ] = fields
 		local defaults = row.kind == "color" and Config.schema.defaults.colors or Config.schema.defaults
+		if row.tracker then defaults = Config.schema.defaults.classPanels.BARD.tracker end
 		if row.defaultValue ~= nil then defaults[ key ] = row.defaultValue end
 		row.defaultValue = defaults[ key ]
 		row.effects = dependencies[ key ] or effects( row, key )
@@ -121,6 +124,16 @@ end
 -- Only user-supplied fields can identify a profile. Migrations fill in
 -- defaults even for arbitrary AceSerializer tables.
 local function tableHasSetting( key, value )
+	if key == "classPanels" then
+		for class, panel in pairs( value ) do
+			if Config.classResources[ class ] and type( panel ) == "table" then
+				for _, item in pairs( panel ) do
+					if type( item ) ~= "table" or next( item ) then return true end
+				end
+			end
+		end
+		return false
+	end
 	if key == "colors" or key == "classColors" then
 		for name, color in pairs( value ) do
 			local known = schema.defaults[ key ][ name ]
@@ -174,6 +187,10 @@ function Config:IsProfileSource( data, version )
 		local alias = self.legacyProfileAliases[ key ]
 		local target = alias and version <= alias.last and alias.target or key
 		local expected = profileTypes[ target ]
+		if version < 80 and target == "classPanels" then return false end
+		if version < 80 and schema.defaults.classPanels.BARD.tracker[ key ] ~= nil then
+			expected = type( schema.defaults.classPanels.BARD.tracker[ key ] )
+		end
 		if expected and target ~= "version" then
 			if version <= 42 and expected == "table" and type( value ) == "string" and target:match( "^auraBar" ) then
 				-- Empty CSV lists were normal defaults, but cannot identify a profile.
@@ -204,6 +221,8 @@ local function validLayout( layout, movers )
 			if not finite( entry.sw ) or entry.sw <= 0 or not finite( entry.sh ) or entry.sh <= 0 then return false end
 		else
 			if not finite( entry.posX ) or not finite( entry.posY ) then return false end
+			if entry.sw ~= nil and (not finite( entry.sw ) or entry.sw <= 0) then return false end
+			if entry.sh ~= nil and (not finite( entry.sh ) or entry.sh <= 0) then return false end
 			if entry.highPosX ~= nil and not finite( entry.highPosX ) then return false end
 			if entry.highPosY ~= nil and not finite( entry.highPosY ) then return false end
 		end
@@ -225,6 +244,7 @@ function Config:ValidateProfile( data )
 	for race, tune in pairs( data.portraits3DTune or {} ) do
 		if not validTune( race, tune ) then return false end
 	end
+	if data.classPanels and not Config.ValidClassPanels( data.classPanels ) then return false end
 	if data.moverLayout ~= nil and not validLayout( data.moverLayout, true ) then return false end
 	if data.modernPositions ~= nil and not validLayout( data.modernPositions ) then return false end
 	if data.classicPositions ~= nil and not validLayout( data.classicPositions ) then return false end
@@ -245,6 +265,7 @@ function Config:View( section )
 	local values = {}
 	for _, row in pairs( self.schema.sections[ section ] or {} ) do
 		local storage = row.kind == "color" and Config.profile.colors or Config.profile
+		if row.tracker then storage = Config.profile.classPanels.BARD.tracker end
 		values[ row.profileKey or row.key ] = storage[ row.key ]
 	end
 	return values

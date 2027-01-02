@@ -29,12 +29,20 @@ local function setText(frame, slot, text) local b = be(); if b then b:SetText(fr
 local function parkScrolls(w)
 	if not w then return end
 	if w.Park then w:Park() end
+	if w.type == "TreeGroup" then
+		local b = be()
+		if b and b.ParkTree then b:ParkTree(w.frame) end
+	end
 	if w.children then for i = 1, #w.children do parkScrolls(w.children[i]) end end
 end
 local function unparkScrolls(w)
 	if not w then return true end
 	local ok = true
 	if w.Unpark then ok = (w:Unpark() ~= false) end
+	if w.type == "TreeGroup" then
+		local b = be()
+		if b and b.UnparkTree then b:UnparkTree(w.frame) end
+	end
 	if w.children then for i = 1, #w.children do if not unparkScrolls(w.children[i]) then ok = false end end end
 	return ok
 end
@@ -147,6 +155,12 @@ AceGUI:RegisterWidgetType("Heading", function()
 	return AceGUI:RegisterAsWidget(w)
 end)
 
+local function setDisabled(self, disabled)
+	self._disabled = disabled and true or false
+	local b = be()
+	if b and b.SetDisabled then b:SetDisabled(self.frame, self._disabled) end
+end
+
 AceGUI:RegisterWidgetType("Button", function()
 	local w = { frame = acquire("Button"), _w = 120, _h = 26 }
 	function w:OnAcquire()
@@ -154,10 +168,10 @@ AceGUI:RegisterWidgetType("Button", function()
 		self:SetDisabled(false)
 	end
 	function w:SetText(text) setText(self.frame, "text", text); self._text = text end
-	function w:SetDisabled(d) self._disabled = d and true or false end
+	w.SetDisabled = setDisabled
 	-- backend reaction -> w:Fire("OnClick")
 	return AceGUI:RegisterAsWidget(w)
-end)
+end, 2)
 
 AceGUI:RegisterWidgetType("CheckBox", function()
 	local w = { frame = acquire("CheckBox"), _w = 200, _h = 24, _value = false }
@@ -167,7 +181,7 @@ AceGUI:RegisterWidgetType("CheckBox", function()
 	-- Иконка способности (BigWigs check:SetImage): tex = TextureId или nil (спрятать).
 	-- Бэкенд показывает Icon-ребёнка и сдвигает Label вправо.
 	function w:SetImage(tex) self._image = tex; local b = be(); if b and b.SetImage then b:SetImage(self.frame, tex) end end
-	function w:SetDisabled(d) self._disabled = d and true or false end
+	w.SetDisabled = setDisabled
 	function w:GetValue() return self._value end
 	-- Tri-state (BigWigs master toggle): value may be true (all), false (none) or
 	-- nil (partial). The mark TextView shows "X" / "-" / "" respectively.
@@ -195,7 +209,7 @@ AceGUI:RegisterWidgetType("CheckBox", function()
 		end
 	end
 	return AceGUI:RegisterAsWidget(w)
-end)
+end, 2)
 
 AceGUI:RegisterWidgetType("EditBox", function()
 	local w = { frame = acquire("EditBox"), _w = 200, _h = 42, _text = "" }
@@ -207,15 +221,19 @@ AceGUI:RegisterWidgetType("EditBox", function()
 		if b and b.GetText then return b:GetText(self.frame) end
 		return self._text or ""
 	end
-	function w:SetDisabled(d) self._disabled = d and true or false end
-	function w:DisableButton(d) self._disableButton = d and true or false end
+	w.SetDisabled = setDisabled
+	function w:DisableButton(d)
+		self._disableButton = d and true or false
+		local b = be()
+		if d and b and b.ShowOk then b:ShowOk(self.frame, false) end
+	end
 	function w:SetMaxLetters(n) local b = be(); if b and b.SetMaxLetters then b:SetMaxLetters(self.frame, n) end end
 	function w:SetFocus() local b = be(); if b and b.SetFocus then b:SetFocus(self.frame) end end
 	function w:ClearFocus() local b = be(); if b and b.ClearFocus then b:ClearFocus(self.frame) end end
 	function w:HighlightText() end
 	-- backend reactions: Enter/OkBtn -> Fire("OnEnterPressed", text); change -> "OnTextChanged"
 	return AceGUI:RegisterAsWidget(w)
-end)
+end, 2)
 
 -- Multiline variant of EditBox: Enter inserts a newline, the value is committed by the
 -- Ok button. Shares the EditBox backend helpers (they operate on the inner stub.edit).
@@ -229,7 +247,7 @@ AceGUI:RegisterWidgetType("MultiLineEditBox", function()
 		if b and b.GetText then return b:GetText(self.frame) end
 		return self._text or ""
 	end
-	function w:SetDisabled(d) self._disabled = d and true or false end
+	w.SetDisabled = setDisabled
 	function w:DisableButton(d)
 		self._disableButton = d and true or false
 		local b = be()
@@ -243,13 +261,13 @@ AceGUI:RegisterWidgetType("MultiLineEditBox", function()
 	function w:HighlightText() end
 	-- backend reactions: OkBtn -> Fire("OnEnterPressed", text); change -> "OnTextChanged"
 	return AceGUI:RegisterAsWidget(w)
-end)
+end, 2)
 
 AceGUI:RegisterWidgetType("Slider", function()
 	local w = { frame = acquire("Slider"), _w = 200, _h = 50, _min = 0, _max = 100, _step = 1, _value = 0 }
 	function w:OnAcquire() self:SetIsPercent(false) self:SetSliderValues(0, 100, 1) self:SetValue(0) self:SetLabel("") self:SetDisabled(false) end
 	function w:SetLabel(text) setText(self.frame, "label", text); self._label = text end
-	function w:SetDisabled(d) self._disabled = d and true or false end
+	w.SetDisabled = setDisabled
 	function w:SetIsPercent(b)
 		self._isPercent = b and true or false
 		local be_ = be(); if be_ and be_.SetSliderPercent then be_:SetSliderPercent(self.frame, self._isPercent) end
@@ -266,6 +284,7 @@ AceGUI:RegisterWidgetType("Slider", function()
 	end
 	function w:SetValue(v)
 		if v == nil then v = self._min end
+		if not (type(v) == "number" and v > -math.huge and v < math.huge) then return end
 		if v < self._min then v = self._min elseif v > self._max then v = self._max end
 		self._value = v
 		local b = be(); if b and b.SetSliderValue then b:SetSliderValue(self.frame, v) end
@@ -276,20 +295,23 @@ AceGUI:RegisterWidgetType("Slider", function()
 	function w:OnWidthSet() local b = be(); if b and b.RefreshSlider then b:RefreshSlider(self.frame) end end
 	-- backend reactions: drag/typed value -> SetValue + Fire("OnValueChanged", v)
 	return AceGUI:RegisterAsWidget(w)
-end)
+end, 2)
 
 AceGUI:RegisterWidgetType("Dropdown", function()
 	local w = { frame = acquire("Dropdown"), _w = 200, _h = 42, _multi = false }
 	function w:OnAcquire() self._multi = false self:SetList({}) self:SetLabel("") self:SetDisabled(false) self:SetValue(nil) end
 	function w:SetLabel(text) setText(self.frame, "label", text); self._label = text end
-	function w:SetDisabled(d) self._disabled = d and true or false end
+	w.SetDisabled = setDisabled
 	function w:SetList(list, order) local b = be(); if b and b.SetDropdownList then b:SetDropdownList(self.frame, list, order) end end
 	function w:SetValue(key) local b = be(); if b and b.SetDropdownValue then b:SetDropdownValue(self.frame, key) end end
 	function w:GetValue() local b = be(); if b and b.GetDropdownValue then return b:GetDropdownValue(self.frame) end end
 	function w:SetMultiselect(m) self._multi = m and true or false; local b = be(); if b and b.SetDropdownMulti then b:SetDropdownMulti(self.frame, self._multi) end end
 	function w:GetMultiselect() return self._multi end
 	function w:SetItemValue(key, on) local b = be(); if b and b.SetDropdownItem then b:SetDropdownItem(self.frame, key, on) end end
-	function w:SetItemDisabled() end
+	function w:SetItemDisabled(key, disabled)
+		local b = be()
+		if b and b.SetDropdownItemDisabled then b:SetDropdownItemDisabled(self.frame, key, disabled) end
+	end
 	function w:SetText(text) local b = be(); if b and b.SetDropdownText then b:SetDropdownText(self.frame, text) end end
 	function w:SetPulloutWidth() end
 	function w:AddItem() end  -- list rebuilt via SetList; AddItem is a stub for API compat
@@ -300,14 +322,14 @@ AceGUI:RegisterWidgetType("Dropdown", function()
 	function w:OnRelease() local b = be(); if b and b.CloseDropdown then b:CloseDropdown(self.frame) end end
 	-- backend pick -> Fire("OnValueChanged", key[, checked])
 	return AceGUI:RegisterAsWidget(w)
-end)
+end, 2)
 
 AceGUI:RegisterWidgetType("ColorPicker", function()
 	local w = { frame = acquire("ColorPicker"), _w = 200, _h = 24,
 		_r = 1, _g = 1, _b = 1, _a = 1, _hasAlpha = false }
 	function w:OnAcquire() self._hasAlpha = false self:SetColor(1, 1, 1, 1) self:SetLabel("") self:SetDisabled(false) end
 	function w:SetLabel(text) setText(self.frame, "label", text); self._label = text end
-	function w:SetDisabled(d) self._disabled = d and true or false end
+	w.SetDisabled = setDisabled
 	function w:SetHasAlpha(h) self._hasAlpha = h and true or false end
 	function w:GetColor() return self._r, self._g, self._b, self._a end
 	function w:SetColor(r, g, b, a)
@@ -358,7 +380,7 @@ AceGUI:RegisterWidgetType("ColorPicker", function()
 	end
 	function w:OnRelease() if self._picker then AceGUI:Release(self._picker); self._picker = nil end end
 	return AceGUI:RegisterAsWidget(w)
-end)
+end, 2)
 
 --==============================================================================
 -- Containers
@@ -409,10 +431,16 @@ AceGUI:RegisterWidgetType("Frame", function()
 	local w = { _w = 400, _h = 300, contentInset = { l = 10, r = 10, t = 28, b = 28 } }
 	w.frame = acquire("Frame")
 	w.contentFrame = w.frame
+	AceGUI:RegisterAsContainer(w)
+	local layout, setHeight = w.DoLayout, w.SetHeight
 	-- Reset LayoutAutoHeight, like SimpleGroup: the pool hands a Frame that was a
 	-- fixed-height window (LayoutAutoHeight = false) to a window that sizes itself
 	-- to its content, and that one would stay at the default 300.
-	function w:OnAcquire() self.LayoutAutoHeight = nil self:SetWidth(400) self:SetHeight(300) self:SetTitle("") self:SetStatusText("") self:SetLayout("List") end
+	function w:OnAcquire()
+		self.LayoutAutoHeight = nil
+		self._collapsible, self._collapsed, self._expandedHeight = nil, nil, nil
+		self:SetWidth(400) self:SetHeight(300) self:SetTitle("") self:SetStatusText("") self:SetLayout("List")
+	end
 	function w:SetTitle(text) setText(self.frame, "title", text); self._title = text end
 	function w:SetStatusText(text) setText(self.frame, "status", text); self._status = text end
 	-- Float this frame above the plain windows (popups over the main dialog + its
@@ -421,9 +449,54 @@ AceGUI:RegisterWidgetType("Frame", function()
 	function w:SetTopLevel(priority) local b = be(); if b and b.SetFrameTopLevel then b:SetFrameTopLevel(self.frame, priority) end end
 	-- EnableResize(false) takes the size grip off: a window whose content has one size.
 	function w:EnableResize(state) local b = be(); if b and b.SetFrameResizable then b:SetFrameResizable(self.frame, state) end end
+	function w:SetCollapsible(state)
+		self._collapsible = state and true or nil
+		local b = be(); if b and b.SetFrameCollapsible then b:SetFrameCollapsible(self.frame, self._collapsible) end
+		if not self._collapsible then self:SetCollapsed(false) end
+	end
+	function w:IsCollapsed() return self._collapsed == true end
+	function w:SetHeight(h)
+		if self._collapsed then self._expandedHeight = h else setHeight(self, h) end
+	end
+	local function hideChildren(self)
+		for _, child in ipairs(self.children) do
+			if child._shown then self._restoreChildren[child] = true; child:Hide() end
+		end
+	end
+	function w:DoLayout()
+		if not self._collapsed then return layout(self) end
+		-- An update can add children while only the title bar is visible.
+		self._layoutPending = #self.children > 0
+		hideChildren(self)
+	end
+	function w:OnRelease()
+		self._restoreChildren, self._layoutPending = nil, nil
+	end
+	function w:SetCollapsed(state)
+		state = state and true or false
+		if (state and not self._collapsible) or self:IsCollapsed() == state then return end
+		self._collapsed = state
+		if state then
+			self._expandedHeight = self._h
+			self._restoreChildren = {}
+			hideChildren(self)
+			setHeight(self, 28)
+		else
+			self:SetHeight(self._expandedHeight or self._h)
+			-- Built-in layouts show all children. Restore only previously
+			-- visible children, including any added while collapsed.
+			if self._layoutPending then self:DoLayout() end
+			for _, child in ipairs(self.children) do
+				if self._restoreChildren[child] then child:Show() else child:Hide() end
+			end
+			self._expandedHeight, self._restoreChildren, self._layoutPending = nil, nil, nil
+		end
+		local b = be(); if b and b.SetFrameCollapsed then b:SetFrameCollapsed(self.frame, state) end
+		self:Fire("OnCollapse", state)
+	end
 	-- backend close button -> w:Fire("OnClose")
-	return AceGUI:RegisterAsContainer(w)
-end)
+	return w
+end, 2)
 
 AceGUI:RegisterWidgetType("TabGroup", function()
 	local w = { _w = 400, _h = 60, contentInset = { l = 4, r = 4, t = 28, b = 4 } }
@@ -443,7 +516,7 @@ AceGUI:RegisterWidgetType("TabGroup", function()
 	function w:SelectTab(value) pagedSelect(self, value) end
 	function w:ReleaseChildren() releaseAllPages(self) end  -- release current + cached pages
 	return AceGUI:RegisterAsContainer(w)
-end)
+end, 2)
 
 -- TreeGroup: a vertical entry list down the left column, content to its right. Shares
 -- the TabGroup backend (SetTabs/SetTabSelected/layoutTabs branch on the widget type).
@@ -462,6 +535,6 @@ AceGUI:RegisterWidgetType("TreeGroup", function()
 	function w:SelectTab(value) pagedSelect(self, value) end
 	function w:ReleaseChildren() releaseAllPages(self) end
 	return AceGUI:RegisterAsContainer(w)
-end)
+end, 2)
 
 return true

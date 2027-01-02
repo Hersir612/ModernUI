@@ -720,6 +720,20 @@ Config.SETTINGS_MIGRATIONS = {
 		s.groupSmartResOutOfCombat = false
 		s.version = 78
 	end,
+	[78] = function( s )
+		-- AceDB may omit the old default. Explicit left is indistinguishable.
+		if s.npNameAlign == nil or s.npNameAlign == "left" then s.npNameAlign = "center" end
+		s.version = 79
+	end,
+	[79] = function( s )
+		local tracker = {}
+		for key in pairs( Config.schema.defaults.classPanels.BARD.tracker ) do
+			tracker[ key ], s[ key ] = s[ key ], nil
+		end
+		s.classPanels = { BARD = { tracker = tracker } }
+		Config.SplitClassLayout( s.moverLayout )
+		s.version = 80
+	end,
 }
 
 function Config.MigrateSettings( s )

@@ -24,7 +24,37 @@ if not AceGUI then return end
 local AceCore = LibStub("AceCore-3.0")
 local ToWS = AceCore.ToWS
 
-local Backend = { _host = nil, _descCache = {}, _realToStub = setmetatable({}, { __mode = "k" }),
+local previous = AceGUI.AllodsBackend
+if previous and (previous._revision or 0) >= 1 then return previous end
+
+-- Capture the old named handlers before replacing any globals. The legacy
+-- backend keeps its Esc stack in closures, so it remains the sole Esc owner.
+local function originalBindings(reaction, event)
+	reaction(AceGUIBackend_OnClick, "acegui_button_click")
+	reaction(AceGUIBackend_OnCheckbox, "acegui_checkbox")
+	reaction(AceGUIBackend_OnEditEnter, "acegui_edit_enter")
+	reaction(AceGUIBackend_OnEditChanged, "acegui_edit_changed")
+	reaction(AceGUIBackend_OnEditEsc, "acegui_edit_esc")
+	reaction(AceGUIBackend_OnEditOk, "acegui_editok")
+	reaction(AceGUIBackend_OnSliderChanged, "acegui_slider_changed")
+	reaction(AceGUIBackend_OnSliderValEnter, "acegui_sliderval_enter")
+	reaction(AceGUIBackend_OnDropdownLmb, "acegui_dropdown_lmb")
+	reaction(AceGUIBackend_OnDropPick, "acegui_drop_pick")
+	reaction(AceGUIBackend_OnColorClick, "acegui_color_click")
+	reaction(AceGUIBackend_OnTip, "acegui_tip")
+	reaction(AceGUIBackend_OnTabClick, "acegui_tab_click")
+	reaction(AceGUIBackend_OnFrameClose, "acegui_frame_close")
+	event(AceGUIBackend_OnDndPick, "EVENT_DND_PICK_ATTEMPT")
+	event(AceGUIBackend_OnDndDragTo, "EVENT_DND_DRAG_TO")
+	event(AceGUIBackend_OnDndDrop, "EVENT_DND_DROP_ATTEMPT")
+	event(AceGUIBackend_OnDndCancel, "EVENT_DND_DRAG_CANCELLED")
+end
+local rebind = previous and previous._reactionsRegistered
+if rebind then
+	originalBindings(common.UnRegisterReactionHandler, common.UnRegisterEventHandler)
+	previous._reactionsRegistered = nil
+end
+local Backend = previous or { _host = nil, _descCache = {}, _realToStub = setmetatable({}, { __mode = "k" }),
 	_scrollStubs = setmetatable({}, { __mode = "k" }),
 	_dndHandles = setmetatable({}, { __mode = "k" }) }  -- drag handle real -> frame stub
 local dndDrag = nil  -- active window drag state (see the DnD handlers below)
@@ -65,118 +95,125 @@ function Backend:SetScrollDiag(on) self._scrollDiag = on and true or false end
 --     "Esc means an action" states (interrupt cast, clear target); CLOSE at
 --     that rank clears the lock and runs fn.
 -- Both arm lazily: anything pushed/locked before READY is armed on READY.
-local ESC_RANK = 6  -- ESCAPE_SEQUENCE_RANK_POPUP_MENU
+if not previous then
+	local ESC_RANK = 6  -- ESCAPE_SEQUENCE_RANK_POPUP_MENU
 
-local escReady, escRegistered = false, false
-local escStack = {}   -- { fn = closeCb, rank = n, armed = bool } (LIFO)
-local escLocks = {}   -- rank -> { fn = onCloseCb, armed = bool }
+	local escReady, escRegistered = false, false
+	local escStack = {}   -- { fn = closeCb, rank = n, armed = bool } (LIFO)
+	local escLocks = {}   -- rank -> { fn = onCloseCb, armed = bool }
 
-local function escSay(txt)
-	dbg(txt)
-	userMods.SendSelfChatMessage(userMods.ToWString("[AceGUI] " .. txt), "notice")
-end
-
-local function escArmPending()
-	if not (escReady and escRegistered) then return end
-	for i = 1, #escStack do
-		local e = escStack[i]
-		if not e.armed then e.armed = true; userMods.NotifyEscSequence(true, e.rank) end
+	local function escSay(txt)
+		dbg(txt)
+		userMods.SendSelfChatMessage(userMods.ToWString("[AceGUI] " .. txt), "notice")
 	end
-	for rank, l in pairs(escLocks) do
-		if not l.armed then l.armed = true; userMods.NotifyEscSequence(true, rank) end
+
+	local function escArmPending()
+		if not (escReady and escRegistered) then return end
+		for i = 1, #escStack do
+			local e = escStack[i]
+			if not e.armed then e.armed = true; userMods.NotifyEscSequence(true, e.rank) end
+		end
+		for rank, l in pairs(escLocks) do
+			if not l.armed then l.armed = true; userMods.NotifyEscSequence(true, rank) end
+		end
 	end
-end
 
-local function escOnReady()
-	escReady = true
-	if escRegistered then return end -- repeated READY: re-register = DOUBLE_REG
-	escRegistered = true
-	userMods.RegisterEscSequence(true)
-	escArmPending()
-	dbg("esc manager ready + registered (" .. #escStack .. " pending)")
-end
+	local function escOnReady()
+		escReady = true
+		if escRegistered then return end -- repeated READY: re-register = DOUBLE_REG
+		escRegistered = true
+		userMods.RegisterEscSequence(true)
+		escArmPending()
+		dbg("esc manager ready + registered (" .. #escStack .. " pending)")
+	end
 
-local function escOnClose(params)
-	if not params then return end
-	local ours = common.GetAddonSysName()
-	if params.addonName and ours and params.addonName ~= ours then return end
-	local rank = params.rank or ESC_RANK
-	-- rule 2: acknowledge EVERY close for our addon (this releases the popped lock)
-	userMods.NotifyEscSequence(false, rank)
-	-- The callback runs LAST, after the esc math is already consistent (the
-	-- Notify(false) above, the entry removed below): a throwing callback —
-	-- not catchable, no pcall — can then never read as a consumed-but-unclosed
-	-- escape. Keep that ordering when touching this function.
-	-- boolean lock at this rank? clear + run its action (cast interrupt, etc)
-	local l = escLocks[rank]
-	if l then
+	local function escOnClose(params)
+		if not params then return end
+		local ours = common.GetAddonSysName()
+		if params.addonName and ours and params.addonName ~= ours then return end
+		local rank = params.rank or ESC_RANK
+		-- rule 2: acknowledge EVERY close for our addon (this releases the popped lock)
+		userMods.NotifyEscSequence(false, rank)
+		-- The callback runs LAST, after the esc math is already consistent (the
+		-- Notify(false) above, the entry removed below): a throwing callback —
+		-- not catchable, no pcall — can then never read as a consumed-but-unclosed
+		-- escape. Keep that ordering when touching this function.
+		-- boolean lock at this rank? clear + run its action (cast interrupt, etc)
+		local l = escLocks[rank]
+		if l then
+			escLocks[rank] = nil
+			if l.fn then l.fn() end
+			return
+		end
+		-- else: pop the topmost stack entry of this rank and run its close callback
+		for i = #escStack, 1, -1 do
+			if escStack[i].rank == rank then
+				local e = table.remove(escStack, i)
+				if e.fn then e.fn() end
+				return
+			end
+		end
+	end
+
+	local ESC_ERROR_NAMES = {
+		[0] = "REG", [1] = "UNREG", [2] = "DOUBLE_REG",
+		[3] = "NOTIFY_NOREG", [4] = "NOTIFY_RANK", [5] = "NOTIFY_LIMIT",
+		[6] = "NOTIFY_RELEASE", [7] = "ZOMBIE",
+	}
+	local function escOnError(params)
+		if not params then return end
+		local name = ESC_ERROR_NAMES[params.reason] or ("?/" .. tostring(params.reason))
+		escSay("EscSequenceError: addon=" .. tostring(params.addonName) .. " reason=" .. name)
+	end
+
+	-- Push a close callback; Esc pops LIFO within the rank. Returns an opaque
+	-- handle for EscPop (non-Esc close paths). Pre-READY pushes arm on READY.
+	function Backend:EscPush(fn, rank)
+		if type(fn) ~= "function" then return nil end
+		local e = { fn = fn, rank = rank or ESC_RANK, armed = false }
+		escStack[#escStack + 1] = e
+		if escReady and escRegistered then
+			e.armed = true
+			userMods.NotifyEscSequence(true, e.rank)
+		end
+		return e
+	end
+
+	function Backend:EscPop(handle)
+		if not handle then return end
+		for i = #escStack, 1, -1 do
+			if escStack[i] == handle then
+				table.remove(escStack, i)
+				if handle.armed then userMods.NotifyEscSequence(false, handle.rank) end
+				return
+			end
+		end
+	end
+
+	-- Idempotent boolean lock: while held, Esc at `rank` runs fn once and clears.
+	function Backend:EscLock(rank, fn)
+		if type(rank) ~= "number" then return end
+		local l = escLocks[rank]
+		if l then l.fn = fn; return end -- already held: refresh the action
+		l = { fn = fn, armed = false }
+		escLocks[rank] = l
+		if escReady and escRegistered then
+			l.armed = true
+			userMods.NotifyEscSequence(true, rank)
+		end
+	end
+
+	function Backend:EscUnlock(rank)
+		local l = escLocks[rank]
+		if not l then return end
 		escLocks[rank] = nil
-		if l.fn then l.fn() end
-		return
+		if l.armed then userMods.NotifyEscSequence(false, rank) end
 	end
-	-- else: pop the topmost stack entry of this rank and run its close callback
-	for i = #escStack, 1, -1 do
-		if escStack[i].rank == rank then
-			local e = table.remove(escStack, i)
-			if e.fn then e.fn() end
-			return
-		end
-	end
-end
 
-local ESC_ERROR_NAMES = {
-	[0] = "REG", [1] = "UNREG", [2] = "DOUBLE_REG",
-	[3] = "NOTIFY_NOREG", [4] = "NOTIFY_RANK", [5] = "NOTIFY_LIMIT",
-	[6] = "NOTIFY_RELEASE", [7] = "ZOMBIE",
-}
-local function escOnError(params)
-	if not params then return end
-	local name = ESC_ERROR_NAMES[params.reason] or ("?/" .. tostring(params.reason))
-	escSay("EscSequenceError: addon=" .. tostring(params.addonName) .. " reason=" .. name)
-end
-
--- Push a close callback; Esc pops LIFO within the rank. Returns an opaque
--- handle for EscPop (non-Esc close paths). Pre-READY pushes arm on READY.
-function Backend:EscPush(fn, rank)
-	if type(fn) ~= "function" then return nil end
-	local e = { fn = fn, rank = rank or ESC_RANK, armed = false }
-	escStack[#escStack + 1] = e
-	if escReady and escRegistered then
-		e.armed = true
-		userMods.NotifyEscSequence(true, e.rank)
-	end
-	return e
-end
-
-function Backend:EscPop(handle)
-	if not handle then return end
-	for i = #escStack, 1, -1 do
-		if escStack[i] == handle then
-			table.remove(escStack, i)
-			if handle.armed then userMods.NotifyEscSequence(false, handle.rank) end
-			return
-		end
-	end
-end
-
--- Idempotent boolean lock: while held, Esc at `rank` runs fn once and clears.
-function Backend:EscLock(rank, fn)
-	if type(rank) ~= "number" then return end
-	local l = escLocks[rank]
-	if l then l.fn = fn; return end -- already held: refresh the action
-	l = { fn = fn, armed = false }
-	escLocks[rank] = l
-	if escReady and escRegistered then
-		l.armed = true
-		userMods.NotifyEscSequence(true, rank)
-	end
-end
-
-function Backend:EscUnlock(rank)
-	local l = escLocks[rank]
-	if not l then return end
-	escLocks[rank] = nil
-	if l.armed then userMods.NotifyEscSequence(false, rank) end
+	-- Register at module load: READY can precede the consumer's first window.
+	common.RegisterEventHandler(escOnReady, "SCRIPT_ESCSEQUENCE_READY")
+	common.RegisterEventHandler(escOnClose, "SCRIPT_ESCSEQUENCE_CLOSE")
+	common.RegisterEventHandler(escOnError, "SCRIPT_ESCSEQUENCE_ERROR")
 end
 
 -- widgetType -> template widget name (hidden child of the host form)
@@ -518,11 +555,21 @@ local function closeDropdown(stub)
 	if openDropdown == stub then openDropdown = nil end
 end
 
+function Backend:CloseOwnedDropdown(stub)
+	local w = openDropdown and openDropdown.guiWidget
+	while w do
+		if w.frame == stub then closeDropdown(openDropdown); return end
+		w = w.parent
+	end
+end
+
 local function ddRenderValue(stub)
 	local dd = stub.dd
 	if not dd or not dd.valueLbl then return end
 	local txt = ""
-	if dd.multi then
+	if dd.text ~= nil then
+		txt = dd.text
+	elseif dd.multi then
 		local parts = {}
 		for _, o in ipairs(dd.options) do if dd.selected[o.value] then parts[#parts + 1] = o.label end end
 		txt = tconcat(parts, ", ")
@@ -540,6 +587,7 @@ local function ddUpdateMarks(stub)
 		-- no boxes, the tick alone marks the current value
 		local on
 		if dd.multi then on = dd.selected[r.value] and true or false else on = (r.value == dd.value) end
+		if dd.disabled then r.widget:Enable(not dd.disabled[r.value]) end
 		if r.box then r.box:Show(dd.multi and true or false) end
 		if r.tick then r.tick:Show(on) end
 	end
@@ -580,13 +628,14 @@ local function ddBuildRows(self, stub)
 		})
 	end
 
-	local rowH, width = dd.rowH or 22, dd.width or 200
+	local rowH, width = dd.rowH, dd.width - (dd.overflow and 22 or 0)
 	local ids = {}
-	for i = 1, #dd.options do ids[i] = i end
+	for i = 1, dd.visible do ids[i] = i end
 	dd.rowList:SetList(ids, "row")          -- reuse/create rows 1..N, pool the surplus
 
 	dd.rows = {}
-	for i, o in ipairs(dd.options) do
+	for i = 1, dd.visible do
+		local o = dd.options[dd.offset + i]
 		local row = dd.rowList:Get(i)
 		if row then
 			local lbl = row:GetChildUnchecked("OptLabel", false)
@@ -609,34 +658,76 @@ local function ddBuildRows(self, stub)
 	ddUpdateMarks(stub)
 end
 
+-- Convert the trigger's real pixel bounds to the same virtual units as the rows.
 local function ddOpen(stub)
 	local dd = stub.dd
 	if not dd or not dd.popup or not dd.trigger then return end
 	if openDropdown and openDropdown ~= stub then closeDropdown(openDropdown) end
 	local rect = dd.trigger:GetRealRect()
-	local px = (type(rect) == "table" and rect.x1) or 0
-	local py = (type(rect) == "table" and rect.y2) or 0
-	local pw, rowH = dd.width or 200, dd.rowH or 22
-	local ph = math.max(1, #dd.options) * rowH + 8
-	local pp = dd.popup:GetPlacementPlain()
-	if type(pp) == "table" then
-		pp.posX, pp.highPosX = px, px
-		pp.posY, pp.highPosY = py, py
-		pp.sizeX, pp.sizeY = pw, ph
-		dd.popup:SetPlacementPlain(pp)
+	if not rect then return end
+	local screen = common.GetPosConverterParams()
+	local vw, vh = screen.fullVirtualSizeX, screen.fullVirtualSizeY
+	local rw, rh = screen.realSizeX or vw, screen.realSizeY or vh
+	if rw <= 0 or rh <= 0 or vw <= 8 or vh <= 8 then closeDropdown(stub); return end
+	local left = rect.x1 * vw / rw
+	local top, bottom = rect.y1 * vh / rh, rect.y2 * vh / rh
+	local below, above = vh - 4 - bottom, top - 4
+	local want = math.max(1, #dd.options) * dd.rowH + 8
+	local up = below < want and above > below
+	local room = math.min(vh - 8, up and above or below)
+	local capacity = math.min(512, math.floor((room - 8) / dd.rowH))
+	if capacity < 1 then closeDropdown(stub); return end
+	dd.visible = math.min(#dd.options, capacity)
+	dd.overflow = dd.visible < #dd.options
+	dd.width = math.min(vw - 8, math.max(200, (rect.x2 - rect.x1) * vw / rw))
+	local height = math.max(1, dd.visible) * dd.rowH + 8
+	local x = math.max(4, math.min(vw - dd.width - 4, left))
+	local y = math.max(4, math.min(vh - height - 4, up and top - height or bottom))
+	dd.popup:SetPlacementPlain({ posX = x, highPosX = x, posY = y, highPosY = y,
+		sizeX = dd.width, sizeY = height })
+	if openDropdown ~= stub then
+		dd.offset = 0
+		if dd.overflow and not dd.multi then
+			for i, o in ipairs(dd.options) do
+				if o.value == dd.value then dd.offset = i - 1; break end
+			end
+		end
 	end
+	dd.offset = math.min(dd.offset, #dd.options - dd.visible)
+	if dd.up then dd.up:Show(dd.overflow) end
+	if dd.down then dd.down:Show(dd.overflow) end
+	ddBuildRows(Backend, stub)
 	dd.popup:Show(true)
 	openDropdown = stub
 end
 
--- A Frame's size grip follows stub._noResize (Backend:SetFrameResizable): shown and
--- registered for the size drag, or hidden and unregistered for a window whose
--- content has one size. Safe to call again whenever the flag changes.
+local function scrollDropdown(p, direction, page)
+	local stub = openDropdown
+	if not (stub and p and p.widget and Backend._realToStub[p.widget] == stub) then return end
+	local dd = stub.dd
+	if not dd.overflow then return end
+	local offset = dd.offset + direction * (page and dd.visible or 1)
+	offset = math.max(0, math.min(#dd.options - dd.visible, offset))
+	if offset ~= dd.offset then
+		dd.offset = offset
+		ddBuildRows(Backend, stub)
+	end
+end
+
+function AceGUIBackend_OnDropUp(p) if p and p.active then scrollDropdown(p, -1, true) end end
+function AceGUIBackend_OnDropDown(p) if p and p.active then scrollDropdown(p, 1, true) end end
+function AceGUIBackend_OnDropWheelUp(p) scrollDropdown(p, -1, false) end
+function AceGUIBackend_OnDropWheelDown(p) scrollDropdown(p, 1, false) end
+local function closeOnScaleChange() closeDropdown(openDropdown) end
+
+-- A Frame's size grip follows stub._noResize (Backend:SetFrameResizable) and
+-- stub._collapsed: shown and registered for the size drag only in an expanded,
+-- resizable window. Safe to call again whenever either flag changes.
 local function armSizeGrip(self, stub)
 	local real = stub.real
 	local grip = real and real:GetChildUnchecked("SizeGrip", false)
 	if not grip then return end
-	if stub._noResize then
+	if stub._noResize or stub._collapsed then
 		if stub._sizeGrip then
 			self._dndHandles[stub._sizeGrip] = nil
 			if dndDrag and dndDrag.source == stub._sizeGrip then dndDrag = nil end
@@ -668,7 +759,10 @@ local function composeWidget(self, stub, real)
 		if editTpl then
 			local desc = editTpl:GetWidgetDesc()
 			if desc then stub.edit = real:CreateChildByDesc(desc) end
-			if stub.edit then stub.edit:Show(true) end
+			if stub.edit then
+				if stub.maxLetters then stub.edit:SetMaxSize(stub.maxLetters) end
+				stub.edit:Show(true)
+			end
 		end
 		stub.okbtn = real:GetChildUnchecked("OkBtn", false)
 		dbg(stub.type .. " compose: edit=" .. tostring(stub.edit ~= nil) .. " okbtn=" .. tostring(stub.okbtn ~= nil))
@@ -708,7 +802,6 @@ local function composeWidget(self, stub, real)
 		stub.maxlbl = real:GetChildUnchecked("MaxLabel", false)
 		-- re-apply buffered range + value now that the bar + captions exist
 		if stub._smin ~= nil then Backend.SetSliderRange(Backend, stub, stub._smin, stub._smax, stub._sstep) end
-		if stub._svalue ~= nil then Backend.SetSliderValue(Backend, stub, stub._svalue) end
 		stub._barW = stub.w  -- width this bar was cloned at; RefreshSlider re-clones if it changes
 
 	elseif stub.type == "Dropdown" then
@@ -728,7 +821,14 @@ local function composeWidget(self, stub, real)
 			parkPopup(stub.dd.popup)  -- hidden + off-screen until ddOpen positions it
 		end
 		dbg("Dropdown compose: trigger=" .. tostring(stub.dd.trigger ~= nil) .. " popup=" .. tostring(stub.dd.popup ~= nil))
-		if #stub.dd.options > 0 then ddBuildRows(self, stub) end
+		local dd = stub.dd
+		if dd.popup then
+			self._realToStub[dd.popup] = stub
+			dd.up = dd.popup:GetChildUnchecked("DropUp", false)
+			dd.down = dd.popup:GetChildUnchecked("DropDown", false)
+			if dd.up then self._realToStub[dd.up] = stub end
+			if dd.down then self._realToStub[dd.down] = stub end
+		end
 		ddRenderValue(stub)
 
 	elseif stub.type == "TabGroup" or stub.type == "TreeGroup" then
@@ -744,6 +844,17 @@ local function composeWidget(self, stub, real)
 		-- AND its scroll container (Priority 200) — the frame template is only
 		-- Priority 4, so a plain popup renders UNDER the open dialog's scroll.
 		if stub._topLevel then real:SetPriority(stub._topLevel) end
+		stub.status = real:GetChildUnchecked("Status", false)
+		if stub.status then stub.status:Show(not stub._collapsed) end
+		local minimizeBtn = real:GetChildUnchecked("MinimizeBtn", false)
+		if minimizeBtn then
+			stub.minimizeBtn = minimizeBtn
+			self._realToStub[minimizeBtn] = stub
+			minimizeBtn:SetBackgroundColor(PICK_ONLY)
+			local caption = minimizeBtn:GetChildUnchecked("Caption", false)
+			if caption then caption:SetVal("text", ToWS(stub._collapsed and "+" or "-")) end
+			minimizeBtn:Show(stub._collapsible == true)
+		end
 		local closeBtn = real:GetChildUnchecked("CloseBtn", false)
 		if closeBtn then
 			stub.closeBtn = closeBtn
@@ -782,11 +893,38 @@ local SCROLL_POOL = { "AceGUIScrollStatic", "AceGUIScrollStatic2", "AceGUIScroll
 -- (SetFrameTopLevel) that priority would leave the list BEHIND the window.
 -- Set on every bind: the container is shared and keeps what its last user set.
 local SCROLL_PRIORITY = 200
+local function ownerFrame(stub)
+	local w = stub and stub.guiWidget
+	while w and w.parent do w = w.parent end
+	return w and w.type == "Frame" and w.frame or nil
+end
+-- Host-level viewports do not inherit visibility from the window or the
+-- page. Keep their own Show/Hide state independent of these ancestors.
+local function scrollVisible(stub)
+	local w = stub.guiWidget
+	while w do
+		if w.frame and (w.frame.shown == false or w.frame._collapsed) then return false end
+		w = w.parent
+	end
+	return stub.shown ~= false
+end
+local function refreshScrolls(self, parent)
+	if not self._scrollUsed then return end
+	for _, scroll in pairs(self._scrollUsed) do
+		local w = scroll.guiWidget and scroll.guiWidget.parent
+		while w do
+			if w.frame == parent then
+				scroll.real:Show(scrollVisible(scroll))
+				break
+			end
+			w = w.parent
+		end
+	end
+end
 local function layerScroll(stub)
 	if not (stub.real and stub._staticScroll) then return end
-	local w = stub.guiWidget
-	while w and w.parent do w = w.parent end
-	local top = w and w.frame and w.frame._topLevel
+	local owner = ownerFrame(stub)
+	local top = owner and owner._topLevel
 	stub.real:SetPriority(top and (top + 1) or SCROLL_PRIORITY)
 end
 local function grabStaticScroll(self, stub)
@@ -828,9 +966,10 @@ local function materialize(self, stub, parentWidget, free)
 		-- nil). Show() on an internal widget is allowed; rename/reparent/destroy are not.
 		stub._scrollBar = c:GetChildUnchecked("__ScrollBar", false)
 		c:RemoveItems()            -- clear any rows left from a prior user
+		c:SetContainerOffset(0)    -- the previous owner's offset outlives its items
 		applyPlacement(c, stub)            -- absolute position over the window slot
 		layerScroll(stub)
-		c:Show(stub.shown ~= false)
+		c:Show(scrollVisible(stub))
 		dbg("ScrollFrame: bound static '" .. tostring(stub._poolName) .. "' apitype=" .. tostring(apitype(c)))
 		return c
 	end
@@ -856,6 +995,7 @@ local function materialize(self, stub, parentWidget, free)
 	local bg = backgroundFor(self, stub.type)
 	if bg then real:SetBackgroundColor(bg) end
 	composeWidget(self, stub, real)
+	if stub.guiWidget and stub.guiWidget._disabled then real:Enable(false) end
 	-- flush buffered text (after compose, so EditBox's inner Edit exists)
 	if stub.slots then
 		for slot, text in pairs(stub.slots) do writeSlot(self, stub, slot, text) end
@@ -986,8 +1126,10 @@ function Backend:repositionScrolls()
 end
 
 function Backend:SetPosition(stub, x, y)
+	local moved = stub.x ~= x or stub.y ~= y
 	stub.x, stub.y = x, y
 	if stub.real then applyPlacement(stub.real, stub) end
+	if moved and stub._treeScroll then applyPlacement(stub._treeScroll.real, stub._treeScroll) end
 	if stub.type == "Frame" then self:repositionScrolls() end  -- move scroll containers with the window
 end
 
@@ -1014,27 +1156,59 @@ function Backend:SetFrameResizable(stub, on)
 	if stub.real then armSizeGrip(self, stub) end
 end
 
+function Backend:SetFrameCollapsible(stub, on)
+	if not stub then return end
+	stub._collapsible = on and true or nil
+	if stub.minimizeBtn then stub.minimizeBtn:Show(stub._collapsible == true) end
+end
+
+function Backend:SetFrameCollapsed(stub, collapsed)
+	if not stub then return end
+	collapsed = collapsed and true or false
+	stub._collapsed = collapsed or nil
+	if stub.status then stub.status:Show(not collapsed) end
+	if stub.minimizeBtn then
+		local caption = stub.minimizeBtn:GetChildUnchecked("Caption", false)
+		if caption then caption:SetVal("text", ToWS(collapsed and "+" or "-")) end
+	end
+	if stub.real then armSizeGrip(self, stub) end
+	refreshScrolls(self, stub)
+end
+
 function Backend:SetSize(stub, w, h)
 	if w then stub.w = w end
 	if h then stub.h = h end
 	if stub.real then applyPlacement(stub.real, stub) end
-	-- Re-lay tab/tree entries only when the WIDTH actually changed: a horizontal
-	-- strip's per-tab width is avail/n, the tree column is fixed — neither depends
-	-- on height. layoutTabs re-applies placement to every entry via direct
-	-- SetPlacementPlain (no no-op cache), so skipping height-only SetSize (the
-	-- common case during a settle pass) avoids a big chunk of engine calls.
-	if (stub.type == "TabGroup" or stub.type == "TreeGroup") and stub.tabs
-		and stub.w ~= stub._lastTabW then self:layoutTabs(stub) end
+	-- The horizontal strip wraps on width changes. The fixed-width tree
+	-- needs to recheck its viewport only when the window height changes.
+	if stub.tabs and ((stub.type == "TabGroup" and stub.w ~= stub._lastTabW)
+		or (stub.type == "TreeGroup" and stub.h ~= stub._lastTabH)) then
+		self:layoutTabs(stub)
+	end
+end
+
+function Backend:SetDisabled(stub, disabled)
+	if disabled then self:CloseOwnedDropdown(stub) end
+	if stub.real then stub.real:Enable(not disabled) end
 end
 
 function Backend:Show(stub, bool)
+	if not bool and openDropdown then self:CloseOwnedDropdown(stub) end
+	local wasShown = stub.shown
 	stub.shown = bool and true or false
+	if wasShown ~= stub.shown and stub.guiWidget and stub.guiWidget.children then
+		refreshScrolls(self, stub)
+	end
 	-- A deferred scroll child stays engine-hidden until CommitScroll PushBacks it:
 	-- AddChild/layout call Show(true) right after SetParent, which would otherwise
 	-- cancel the materialize guard — an aborted page build then leaves the free
 	-- canvas as a visible host-level panel at stale coordinates ("detached window").
 	if stub._scrollParent and not stub._pushed then return end
-	if stub.real then stub.real:Show(stub.shown) end
+	if stub.real then
+		local shown = stub.shown
+		if stub._staticScroll then shown = scrollVisible(stub) end
+		stub.real:Show(shown)
+	end
 end
 
 function Backend:SetText(stub, slot, text)
@@ -1067,10 +1241,7 @@ end
 ----------------------------------------------------------------------- EditBox helpers
 function Backend:GetText(stub)
 	if stub and stub.edit then
-		-- WidgetEditLine returns a plain string from GetString; WidgetEditBox (multiline)
-		-- has no GetString, so read its WString via GetText and convert it down.
-		local s = stub.type ~= "MultiLineEditBox" and stub.edit:GetString()
-		if type(s) == "string" then return s end
+		-- GetString may return UTF-8 even for a Windows-1251 addon.
 		local ws = stub.edit:GetText()
 		if ws then
 			local plain = userMods.FromWString(ws)
@@ -1081,7 +1252,11 @@ function Backend:GetText(stub)
 end
 function Backend:SetFocus(stub) if stub and stub.edit then stub.edit:SetFocus(true) end end
 function Backend:ClearFocus(stub) if stub and stub.edit then stub.edit:SetFocus(false) end end
-function Backend:SetMaxLetters(stub, n) if stub and stub.edit and n and n > 0 then stub.edit:SetMaxSize(n) end end
+function Backend:SetMaxLetters(stub, n)
+	if not stub then return end
+	stub.maxLetters = n and n > 0 and n or nil
+	if stub.edit then stub.edit:SetMaxSize(stub.maxLetters) end
+end
 function Backend:ShowOk(stub, show) if stub and stub.okbtn then stub.okbtn:Show(show and true or false) end end
 
 ----------------------------------------------------------------------- Slider helpers
@@ -1096,15 +1271,25 @@ local function renderSliderEnds(stub)
 	if stub.maxlbl then stub.maxlbl:SetVal("text", ToWS(fmtSliderNum(stub, stub._smax or 100))) end
 end
 
--- value<->pos mapping: stepsCount = round((max-min)/step); pos = round((v-min)/step)
+local function finite(n)
+	return type(n) == "number" and n > -math.huge and n < math.huge
+end
+
+-- Keep the upper bound reachable even when the last step is shorter.
+local function sliderValue(stub, pos)
+	if pos >= stub._ssteps then return stub._smax end
+	return stub._smin + math.max(0, pos) * stub._sstep
+end
 function Backend:SetSliderRange(stub, min, max, step)
+	if not finite(min) or not finite(max) then return end
 	if max <= min then max = min + 1 end
-	if not step or step <= 0 then step = 1 end
-	stub._smin, stub._smax, stub._sstep = min, max, step
-	local steps = floor((max - min) / step + 0.5)
-	if steps < 1 then steps = 1 end
-	stub._ssteps = steps
+	if not finite(step) or step <= 0 then step = 1 end
+	local ratio = (max - min) / step
+	if not finite(ratio) or ratio > 2147483647 then return end
+	local steps = math.max(1, math.ceil(ratio - 1e-10))
+	stub._smin, stub._smax, stub._sstep, stub._ssteps = min, max, step, steps
 	if stub.bar then stub.bar:SetStepsCount(steps) end
+	if stub._svalue ~= nil then self:SetSliderValue(stub, stub._svalue) end
 	renderSliderEnds(stub)
 end
 function Backend:SetSliderPercent(stub, on)
@@ -1113,19 +1298,23 @@ function Backend:SetSliderPercent(stub, on)
 	if stub._svalue ~= nil then self:SetSliderValue(stub, stub._svalue) end
 end
 function Backend:SetSliderValue(stub, v)
-	local min, max, step = stub._smin or 0, stub._smax or 100, stub._sstep or 1
-	if v < min then v = min elseif v > max then v = max end
+	if not finite(v) then return end
+	if not stub._ssteps then self:SetSliderRange(stub, 0, 100, 1) end
+	v = math.min(stub._smax, math.max(stub._smin, v))
+	local pos = math.min(stub._ssteps - 1, floor((v - stub._smin) / stub._sstep))
+	local low, high = sliderValue(stub, pos), sliderValue(stub, pos + 1)
+	if v >= low + (high - low) * 0.5 then pos = pos + 1 end
+	v = sliderValue(stub, pos)
 	stub._svalue = v
-	if stub.bar then stub.bar:SetPos(floor((v - min) / step + 0.5)) end
+	if stub.bar then stub.bar:SetPos(pos) end
 	if stub.sval then stub.sval:SetText(ToWS(fmtSliderNum(stub, v))) end
 end
 function Backend:GetSliderValue(stub)
-	local min, step = stub._smin or 0, stub._sstep or 1
-	if stub and stub.bar then
+	if stub.bar and stub._ssteps then
 		local p = stub.bar:GetPos()
-		if type(p) == "number" then return min + p * step end
+		if finite(p) then return sliderValue(stub, p) end
 	end
-	return (stub and stub._svalue) or min
+	return stub._svalue or stub._smin or 0
 end
 -- A WidgetDiscreteSlider bakes its step + thumb hit-map from the bar width at CLONE
 -- time. The bar is first cloned at compose, while the holder is still at its template
@@ -1164,7 +1353,8 @@ end
 ----------------------------------------------------------------------- Dropdown helpers
 function Backend:SetDropdownList(stub, list, order)
 	local dd = stub.dd; if not dd then dd = { options = {}, rows = {}, selected = {}, multi = false, width = 200, rowH = 22 }; stub.dd = dd end
-	dd.options = {}
+	dd.options, dd.text = {}, nil
+	if openDropdown ~= stub then dd.rows = {} end
 	if type(list) == "table" then
 		if type(order) == "table" then
 			for _, k in ipairs(order) do dd.options[#dd.options + 1] = { value = k, label = tostring(list[k]) } end
@@ -1172,21 +1362,33 @@ function Backend:SetDropdownList(stub, list, order)
 			for k, v in pairs(list) do dd.options[#dd.options + 1] = { value = k, label = tostring(v) } end
 		end
 	end
-	if stub.real then ddBuildRows(self, stub); ddRenderValue(stub) end
+	if openDropdown == stub then ddOpen(stub) end
+	ddRenderValue(stub)
 end
 function Backend:SetDropdownValue(stub, key)
-	if stub.dd then stub.dd.value = key; ddRenderValue(stub) end
+	local dd = stub.dd
+	if not dd then return end
+	dd.value, dd.text = key, nil
+	if openDropdown == stub then ddUpdateMarks(stub) end
+	ddRenderValue(stub)
 end
 function Backend:GetDropdownValue(stub) return stub.dd and stub.dd.value end
 function Backend:SetDropdownMulti(stub, multi)
-	if stub.dd then stub.dd.multi = multi and true or false; ddUpdateMarks(stub); ddRenderValue(stub) end
+	if stub.dd then stub.dd.text = nil; stub.dd.multi = multi and true or false; ddUpdateMarks(stub); ddRenderValue(stub) end
 end
 function Backend:SetDropdownItem(stub, key, on)
-	if stub.dd then stub.dd.selected[key] = on and true or nil; ddUpdateMarks(stub); ddRenderValue(stub) end
+	if stub.dd then stub.dd.text = nil; stub.dd.selected[key] = on and true or nil; ddUpdateMarks(stub); ddRenderValue(stub) end
 end
 function Backend:CloseDropdown(stub) closeDropdown(stub) end
 function Backend:SetDropdownText(stub, text)
-	if stub.dd and stub.dd.valueLbl then stub.dd.valueLbl:SetVal("text", ToWS(text)) end
+	if stub.dd then stub.dd.text = text or ""; ddRenderValue(stub) end
+end
+function Backend:SetDropdownItemDisabled(stub, key, disabled)
+	local dd = stub.dd
+	if not dd or key == nil then return end
+	dd.disabled = dd.disabled or {}
+	dd.disabled[key] = disabled and true or nil
+	if openDropdown == stub then ddUpdateMarks(stub) end
 end
 
 ----------------------------------------------------------------------- ColorPicker
@@ -1194,6 +1396,34 @@ end
 function Backend:SetSwatchColor(stub, r, g, b, a)
 	stub._color = { r = r or 0, g = g or 0, b = b or 0, a = a == nil and 1 or a }
 	if stub.swatch then stub.swatch:SetBackgroundColor(stub._color) end
+end
+
+-- RemoveItems returns the tree buttons to their owner before the tab list
+-- recycles them or the panel destroys them. The static viewport is shared.
+local function releaseTreeScroll(self, stub)
+	local scroll = stub._treeScroll
+	if not scroll then return end
+	self:ReleaseScroll(scroll)
+	stub._treeScroll = nil
+end
+
+-- A sidebar is not in the page's ordinary child list. Return its viewport
+-- explicitly when caching the enclosing page, keeping the tab buttons alive.
+function Backend:ParkTree(stub)
+	if not stub._treeScroll then return end
+	stub._treeOffset = stub._treeScroll.real:GetContainerOffset()
+	releaseTreeScroll(self, stub)
+end
+
+function Backend:UnparkTree(stub)
+	local offset = stub._treeOffset
+	if not offset then return end
+	stub._treeOffset = nil
+	self:layoutTabs(stub)
+	if stub._treeScroll then
+		local c = stub._treeScroll.real
+		c:SetContainerOffset(math.min(offset, c:GetMaxContainerOffset()))
+	end
 end
 
 function Backend:Destroy(stub)
@@ -1235,10 +1465,14 @@ function Backend:Destroy(stub)
 			dd.rows = {}
 		end
 		dd.rowList, dd.factory = nil, nil  -- pooled rows die with the popup below
+		if dd.up then self._realToStub[dd.up] = nil end
+		if dd.down then self._realToStub[dd.down] = nil end
 		if dd.popup then self._realToStub[dd.popup] = nil; dd.popup:DestroyWidget(); dd.popup = nil end
 		if dd.trigger then self._realToStub[dd.trigger] = nil end
 		dd.trigger, dd.valueLbl = nil, nil
 	end
+	releaseTreeScroll(self, stub)
+	stub._selectedTab, stub._tabsPending = nil, nil
 	if stub.tabs then  -- tab buttons are children of the real widget; drop their routing
 		for _, t in ipairs(stub.tabs) do if t.widget then self._realToStub[t.widget] = nil end end
 		stub.tabs = nil
@@ -1248,6 +1482,7 @@ function Backend:Destroy(stub)
 	if stub.bar then self._realToStub[stub.bar] = nil end
 	if stub.sval then self._realToStub[stub.sval] = nil end
 	if stub.closeBtn then self._realToStub[stub.closeBtn] = nil end
+	if stub.minimizeBtn then self._realToStub[stub.minimizeBtn] = nil end
 	if stub.real then
 		self._realToStub[stub.real] = nil
 		stub.real:DestroyWidget()
@@ -1264,11 +1499,11 @@ function Backend:IsPopupOpen() return openDropdown ~= nil end
 -- Return a shared container without destroying a static host child.
 function Backend:ReleaseScroll(stub)
 	if not (stub and stub._staticScroll) then return end
-	self:ParkScroll(stub)
+	self:ParkScroll(stub, true)
 	for _, child in ipairs(stub._pendingScroll or {}) do
 		child._scrollParent = nil
 	end
-	stub._pendingScroll, stub._parked = nil, nil
+	stub._pendingScroll, stub._parked, stub._parkOffset = nil, nil, nil
 	stub._staticScroll, stub._scrollable = nil, nil
 end
 
@@ -1277,10 +1512,11 @@ end
 -- canvas alive (RemoveItems returns it to its owner, it is not destroyed) so its
 -- controls survive; _pendingScroll/_staticScroll/_scrollable persist so Unpark can
 -- re-push. Unpark grabs a fresh container and re-pushes the same canvas.
-function Backend:ParkScroll(stub)
+function Backend:ParkScroll(stub, releasing)
 	if not (stub and stub._staticScroll) then return false end
 	if stub._parked then return true end
 	if stub.real then
+		if not releasing then stub._parkOffset = stub.real:GetContainerOffset() end
 		stub.real:RemoveItems()   -- canvas -> back to owner (alive)
 		stub.real:Show(false)
 		self._realToStub[stub.real] = nil
@@ -1305,19 +1541,14 @@ end
 function Backend:UnparkScroll(stub)
 	if not (stub and stub._staticScroll) then return false end
 	if not stub._parked then return true end       -- not parked -> nothing to do
-	local c = grabStaticScroll(self, stub)         -- pool empty -> false, caller rebuilds
+	local c = materialize(self, stub)             -- pool empty -> false, caller rebuilds
 	if not c then return false end
-	stub.real = c
-	stub._staticScroll = true
-	stub._scrollable = true
-	self._realToStub[c] = stub
-	stub._scrollBar = c:GetChildUnchecked("__ScrollBar", false)
-	c:RemoveItems()
-	applyPlacement(c, stub)
-	layerScroll(stub)
-	c:Show(true)
 	stub._parked = nil
 	self:CommitScroll(stub)                        -- re-push the canvas (re-armed above)
+	if stub._parkOffset and stub._parkOffset > 0 then
+		c:SetContainerOffset(math.min(stub._parkOffset, c:GetMaxContainerOffset()))
+	end
+	stub._parkOffset = nil
 	return true
 end
 
@@ -1328,7 +1559,7 @@ function Backend:OnReaction(kind, params)
 	dbg("OnReaction " .. tostring(kind) .. " stub=" .. tostring(stub ~= nil)
 		.. " gui=" .. tostring(stub and stub.guiWidget ~= nil))
 	local w = stub and stub.guiWidget
-	if not w then return end
+	if not w or w._disabled then return end
 	if kind == "click" then
 		w:Fire("OnClick")
 	elseif kind == "checkbox" then
@@ -1348,7 +1579,7 @@ end
 function Backend:Open(guiWidget)
 	if not guiWidget or not guiWidget.frame then return end
 	materialize(self, guiWidget.frame, self._host)
-	if guiWidget.frame.real then guiWidget.frame.real:Show(true) end
+	if guiWidget.frame.real then guiWidget:Show() end
 	-- a Frame is Esc-closable: push a close callback (LIFO — Esc closes the topmost).
 	-- Re-opening an already-open frame must not stack a second armed escape (the
 	-- engine limit is 5 armed total), so drop the previous handle first.
@@ -1376,6 +1607,7 @@ end
 -- inner Edit (or OkBtn) widget, both registered in _realToStub -> stub.
 local function editWidget(p)
 	local stub = p and p.widget and Backend._realToStub[p.widget]
+	if stub and stub.guiWidget and stub.guiWidget._disabled then return nil end
 	return stub, stub and stub.guiWidget
 end
 function AceGUIBackend_OnEditEnter(p)
@@ -1414,13 +1646,19 @@ function AceGUIBackend_OnSliderChanged(p)
 	w._value = v
 	w:Fire("OnValueChanged", v)
 end
+function AceGUIBackend_OnSliderValEsc(p)
+	local stub, w = editWidget(p)
+	if not w then return end
+	stub.sval:SetText(ToWS(fmtSliderNum(stub, Backend:GetSliderValue(stub))))
+	stub.sval:SetFocus(false)
+end
 function AceGUIBackend_OnSliderValEnter(p)
 	local stub, w = editWidget(p)
 	if not w then return end
-	local s = p and p.widget and p.widget:GetString()
-	-- accept a typed "%": pull the numeric part out before converting.
-	local num = tonumber(s) or tonumber(tostring(s or ""):match("[-+]?%d*%.?%d+"))
-	if not num then num = Backend:GetSliderValue(stub) end
+	local input = p.widget:GetString() or ""
+	if stub._spct then input = input:gsub("%%%s*$", "") end
+	local num = tonumber(input)
+	if not finite(num) then AceGUIBackend_OnSliderValEsc(p); return end
 	Backend:SetSliderValue(stub, num)
 	w._value = Backend:GetSliderValue(stub)
 	w:Fire("OnValueChanged", w._value)
@@ -1437,9 +1675,11 @@ end
 function AceGUIBackend_OnDropPick(p)
 	if not (p and p.active) then return end
 	local stub, w = editWidget(p)
-	if not (w and stub.dd) then return end
+	if not (w and stub.dd and openDropdown == stub) then return end
 	for _, r in ipairs(stub.dd.rows) do
 		if r.widget == p.widget then
+			if stub.dd.disabled and stub.dd.disabled[r.value] then return end
+			stub.dd.text = nil
 			if stub.dd.multi then
 				local on = not stub.dd.selected[r.value]
 				stub.dd.selected[r.value] = on or nil
@@ -1471,6 +1711,12 @@ function AceGUIBackend_OnFrameClose(p)
 	-- leaks on the stack and a later Esc tries to close an already-closed window.
 	if stub and stub._escHandle then Backend:EscPop(stub._escHandle); stub._escHandle = nil end
 	if w then w:Fire("OnClose") end
+end
+
+function AceGUIBackend_OnFrameMinimize(p)
+	if not (p and p.active) then return end
+	local stub, w = editWidget(p)
+	if w and w.SetCollapsed and stub.minimizeBtn == p.widget then w:SetCollapsed(not w:IsCollapsed()) end
 end
 
 -- Call once from the consumer's init (needs the engine; safe to call in-game only).
@@ -1623,33 +1869,69 @@ function AceGUIBackend_OnTip(p)
 	end
 end
 
+local TREE_MARGIN, TREE_GAP, SCROLL_GUTTER = 4, 2, 22
+local function treeRowHeight(tab, width)
+	return labelLines(tab.text, width) * 18 + 4
+end
+
+local function layoutTree(self, stub)
+	if stub._treeOffset then return end  -- parked with its enclosing page
+	stub._lastTabH = stub.h
+	local height = math.max(1, (stub.h or 0) - 2 * TREE_MARGIN)
+	local total = -TREE_GAP
+	for _, tab in ipairs(stub.tabs) do total = total + treeRowHeight(tab, TREE_COL) + TREE_GAP end
+
+	local scroll = stub._treeScroll
+	if stub.h and stub.h > 0 and total > height then
+		if scroll then
+			-- The button widths are unchanged while dragging within overflow.
+			self:SetSize(scroll, TREE_COL, height)
+			scroll.real:ForceReposition()
+			return
+		end
+		-- Keep the navigation outside the selected page's children. Switching
+		-- pages releases the right scroll pane but must leave this one intact.
+		scroll = self:Acquire("ScrollFrame")
+		self:Bind(scroll, { frame = scroll, parent = stub.guiWidget })
+		scroll.x, scroll.y = TREE_MARGIN, TREE_MARGIN
+		scroll.w, scroll.h, scroll.shown = TREE_COL, height, true
+		if materialize(self, scroll) then
+			stub._treeScroll = scroll
+			if scroll._scrollBar then scroll._scrollBar:Show(true) end
+		else
+			scroll = nil
+		end
+	else
+		releaseTreeScroll(self, stub)
+		scroll = nil
+	end
+
+	local width = scroll and TREE_COL - SCROLL_GUTTER or TREE_COL
+	local y = TREE_MARGIN
+	for _, tab in ipairs(stub.tabs) do
+		local h = treeRowHeight(tab, width)
+		-- The native container owns the positions of pushed buttons.
+		local x, top = scroll and 0 or TREE_MARGIN, scroll and 0 or y
+		tab.widget:SetPlacementPlain({
+			posX = x, highPosX = x, posY = top, highPosY = top,
+			sizeX = width, sizeY = scroll and h + TREE_GAP or h,
+		})
+		if scroll then scroll.real:PushBack(tab.widget) end
+		y = y + h + TREE_GAP
+	end
+	if scroll then scroll.real:ForceReposition() end
+end
+
 function Backend:layoutTabs(stub)
 	if not (stub and stub.tabs) then return end
 	local n = #stub.tabs
 	if n == 0 then return end
-	stub._lastTabW = stub.w  -- the width this layout was computed for (SetSize skips no-width-change)
 	if stub.type == "TreeGroup" then
-		-- Vertical entry list down the left column. Long labels ("Восстановление и
-		-- длительность") wrap to two lines; a fixed 22px row clipped the second, so
-		-- size each row to its wrapped line count and stack with a running offset.
-		local treeY = 4
-		for _, t in ipairs(stub.tabs) do
-			if t.widget then
-				local p = t.widget:GetPlacementPlain()
-				if type(p) == "table" then
-					local lines = labelLines(t.text, TREE_COL)
-					local h = (lines > 1) and (lines * 18 + 4) or 22
-					p.posX, p.highPosX = 4, 4
-					p.posY, p.highPosY = treeY, treeY
-					p.sizeX, p.sizeY = TREE_COL, h
-					treeY = treeY + h + 2
-					t.widget:SetPlacementPlain(p)
-				end
-			end
-		end
+		layoutTree(self, stub)
 		self:highlightTabs(stub)
 		return
 	end
+	stub._lastTabW = stub.w
 	-- Equal-width horizontal strip. Long tab labels ("Одиночные юниты") don't fit
 	-- one line at the per-tab width, so grow the WHOLE strip to the tallest tab
 	-- (uniform height, wrapped text centered) and push the content pane's top inset
@@ -1686,6 +1968,7 @@ function Backend:highlightTabs(stub)
 		if t.widget then
 			local sel = (t.value == stub._selectedTab)
 			t.widget:SetBackgroundColor(sel and style(self).tabOn or style(self).tabOff)
+			if sel and stub._treeScroll then stub._treeScroll.real:EnsureVisible(t.widget) end
 		end
 	end
 end
@@ -1695,6 +1978,7 @@ function Backend:SetTabs(stub, tabs)
 	local tpl = hostTemplate(self, "AceGUITab")
 	local desc = tpl and tpl:GetWidgetDesc()
 	if not desc then return end
+	releaseTreeScroll(self, stub)
 
 	-- Pool the tab buttons through a WidgetFactory + DynamicList (like the dropdown
 	-- option rows): reuse buttons across SetTabs calls, parking surplus off-screen
@@ -1822,25 +2106,14 @@ function AceGUIBackend_OnDndCancel() dndDrag = nil end
 function Backend:RegisterReactions()
 	if self._reactionsRegistered then return end
 	self._reactionsRegistered = true
-	common.RegisterReactionHandler(AceGUIBackend_OnClick, "acegui_button_click")
-	common.RegisterReactionHandler(AceGUIBackend_OnCheckbox, "acegui_checkbox")
-	common.RegisterReactionHandler(AceGUIBackend_OnEditEnter, "acegui_edit_enter")
-	common.RegisterReactionHandler(AceGUIBackend_OnEditChanged, "acegui_edit_changed")
-	common.RegisterReactionHandler(AceGUIBackend_OnEditEsc, "acegui_edit_esc")
-	common.RegisterReactionHandler(AceGUIBackend_OnEditOk, "acegui_editok")
-	common.RegisterReactionHandler(AceGUIBackend_OnSliderChanged, "acegui_slider_changed")
-	common.RegisterReactionHandler(AceGUIBackend_OnSliderValEnter, "acegui_sliderval_enter")
-	common.RegisterReactionHandler(AceGUIBackend_OnDropdownLmb, "acegui_dropdown_lmb")
-	common.RegisterReactionHandler(AceGUIBackend_OnDropPick, "acegui_drop_pick")
-	common.RegisterReactionHandler(AceGUIBackend_OnColorClick, "acegui_color_click")
-	common.RegisterReactionHandler(AceGUIBackend_OnTip, "acegui_tip")
-	common.RegisterReactionHandler(AceGUIBackend_OnTabClick, "acegui_tab_click")
-	common.RegisterReactionHandler(AceGUIBackend_OnFrameClose, "acegui_frame_close")
-	-- window drag&drop events (move a Frame by its title bar)
-	common.RegisterEventHandler(AceGUIBackend_OnDndPick, "EVENT_DND_PICK_ATTEMPT")
-	common.RegisterEventHandler(AceGUIBackend_OnDndDragTo, "EVENT_DND_DRAG_TO")
-	common.RegisterEventHandler(AceGUIBackend_OnDndDrop, "EVENT_DND_DROP_ATTEMPT")
-	common.RegisterEventHandler(AceGUIBackend_OnDndCancel, "EVENT_DND_DRAG_CANCELLED")
+	originalBindings(common.RegisterReactionHandler, common.RegisterEventHandler)
+	common.RegisterReactionHandler(AceGUIBackend_OnSliderValEsc, "acegui_sliderval_esc")
+	common.RegisterReactionHandler(AceGUIBackend_OnDropUp, "acegui_drop_up")
+	common.RegisterReactionHandler(AceGUIBackend_OnDropDown, "acegui_drop_down")
+	common.RegisterReactionHandler(AceGUIBackend_OnDropWheelUp, "acegui_drop_wheel_up")
+	common.RegisterReactionHandler(AceGUIBackend_OnDropWheelDown, "acegui_drop_wheel_down")
+	common.RegisterEventHandler(closeOnScaleChange, "EVENT_POS_CONVERTER_CHANGED")
+	common.RegisterReactionHandler(AceGUIBackend_OnFrameMinimize, "acegui_frame_minimize")
 	dbg("reactions registered")
 end
 
@@ -1848,11 +2121,6 @@ end
 AceGUI:SetBackend(Backend)
 AceGUI.AllodsBackend = Backend
 
--- Register the Esc-manager events at MODULE LOAD (not in RegisterReactions):
--- SCRIPT_ESCSEQUENCE_READY fires early, before the consumer calls RegisterReactions,
--- so a late registration misses it and Esc-close never arms.
-common.RegisterEventHandler(escOnReady, "SCRIPT_ESCSEQUENCE_READY")
-common.RegisterEventHandler(escOnClose, "SCRIPT_ESCSEQUENCE_CLOSE")
-common.RegisterEventHandler(escOnError, "SCRIPT_ESCSEQUENCE_ERROR")
-
+Backend._revision = 1
+if rebind then Backend:RegisterReactions() end
 return Backend

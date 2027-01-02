@@ -75,13 +75,18 @@ local function _showText( w, st, key, on )
 	end
 end
 
--- Apply buff content to a slot record (texture, color, stack, time, state).
--- Slot tint stays at settings.colors.buffPositive (white = no tint) for both
--- positive buffs and negative debuffs — the icon's own colors carry the
--- meaning, the tint just identifies "is something there". Position in the
--- layout (debuffs in the bottom row / sized differently) already conveys
--- buff-vs-debuff visually.
-local timerLabels = {} -- keyed by the bounded labels from fmtRemainingMs
+-- Both strips and bars display the same bounded countdown labels. Aura
+-- bars also show tenths for the last second. Never cache arbitrary names.
+local timerLabels = {}
+function Auras.SetTimerText( widget, label )
+	local value = timerLabels[ label ]
+	if not value then
+		value = userMods.ToWString( label )
+		timerLabels[ label ] = value
+	end
+	widget:SetVal( "text", value )
+end
+
 local function updateBuffTime( rec, time, nowMs, enabled )
 	if time then
 		if enabled and rec.state.expiresAt > 0 then
@@ -96,8 +101,7 @@ local function updateBuffTime( rec, time, nowMs, enabled )
 				local s = Units.FmtRemainingMs( remMs )
 				if rec.state.timeText ~= s then
 					rec.state.timeText = s
-					if not timerLabels[ s ] then timerLabels[ s ] = userMods.ToWString( s ) end
-					time:SetVal( "text", timerLabels[ s ] )
+					Auras.SetTimerText( time, s )
 				end
 			end
 			_showText( time, rec.state, "timeShown", true )
@@ -109,6 +113,11 @@ local function updateBuffTime( rec, time, nowMs, enabled )
 	end
 end
 
+-- Slot tint stays at settings.colors.buffPositive (white = no tint) for both
+-- positive buffs and negative debuffs — the icon's own colors carry the
+-- meaning, the tint just identifies "is something there". Position in the
+-- layout (debuffs in the bottom row / sized differently) already conveys
+-- buff-vs-debuff visually.
 local function _applyBuff( rec, info, nowMs, layout )
 	if rec.state.buffId ~= info.id then
 		rec.slot:SetBackgroundTexture(info.texture)
@@ -279,38 +288,15 @@ function Auras.RebindBuffSlots()
 	end
 end
 
--- mode (one of the BUFF_MODE_* constants in State.lua, or nil):
---   nil                    - mixed buffs+debuffs in slot order, single row,
---                            regular size. Used by callers that don't want
---                            sort/split.
---   BUFF_MODE_SPLIT        - top row = positive buffs, bottom row = negative
---                            debuffs. slotList must hold 2*N entries:
---                            1..N top, N+1..2N bottom. No own-debuff sizing
---                            (player frame).
---   BUFF_MODE_TARGET_SPLIT - same row layout as SPLIT, PLUS in the bottom
---                            (negative) row own debuffs come first and
---                            render at SLOT_SZ_OWN. Larger slots are top-
---                            anchored to row2 so they extend down, not into
---                            row 1 — frame Y.Size must accommodate row2 + 32.
--- Truncate a list-shaped table to length 0 without dropping its identity.
--- Used by refreshBuffSlots to recycle its intermediate buckets on every
--- call rather than allocating fresh ones each tick. The hash-part keys
--- (baseY, slotSize, etc.) attached by bindBuffSlots are untouched because
--- we only walk the integer-indexed array part.
-local function _clearListPart( t )
-	if not t then return end
-	for i = #t, 1, -1 do t[i] = nil end
-end
-
-local function _clearSet( t )
-	if not t then return end
-	for k in pairs( t ) do t[k] = nil end
+-- Reuse dense arrays without clearing the prefix we are about to overwrite.
+local function trim( list, used )
+	for i = #list, used + 1, -1 do list[ i ] = nil end
 end
 
 -- Occupied slots form a prefix in each row. Overwrite that prefix and
 -- clear only its disappearing tail, including when a group limit shrinks.
-local function fillRow( slots, start, capacity, used, list, y, x, sz, gap, ownSet, now )
-	local count = math.min( capacity, slots.groupLimit or capacity, #list )
+local function fillRow( slots, start, used, list, y, x, sz, gap, largeCount, now )
+	local count = #list
 	local startMs, created
 	for j = 1, count do
 		local index = start + j - 1
@@ -326,13 +312,13 @@ local function fillRow( slots, start, capacity, used, list, y, x, sz, gap, ownSe
 			end
 		end
 		if rec and rec.slot then
-			local size = ownSet and ownSet[ info ] and SLOT_SZ_OWN or sz
+			local size = j <= largeCount and SLOT_SZ_OWN or sz
 			x = _placeSlot( rec, x, y, size, gap )
 			_applyBuff( rec, info, now, slots )
 		end
 	end
 	if startMs then E.Diagnostics.RecordGroupInit( "effects", startMs, created ) end
-	for j = count + 1, used or capacity do
+	for j = count + 1, used do
 		local rec = slots[ start + j - 1 ]
 		if rec and rec.slot then _hideSlot( rec ) end
 	end
@@ -347,28 +333,11 @@ local function clearStrip( slots )
 	slots.firstUsed, slots.secondUsed = 0, 0
 end
 
--- Decode an id-list (object.GetBuffs) into an array of buff-info tables
--- (object.GetBuffInfo) ONCE, so the four party/raid consumers — aspect slot,
--- aura-watch beacon, dispel wash and buff strip — share a single decode instead
--- of each re-running GetBuffInfo over the same ids (a ~10-buff member used to
--- pay ~40 GetBuffInfo per tick). Declared as a top-level function (not a file
--- local) because Party/Raid are separate chunks loaded after BuffSlots and can
--- only see it as a cross-module global, same as the other refresh* functions.
--- `out` is reused across ticks: its array part is cleared (hash keys, if any,
--- untouched) exactly like refreshBuffSlots' _entries — no per-tick allocation.
--- nil infos are dropped so the array stays hole-free; order is preserved, which
--- keeps every consumer's first-match / layout order identical to decoding the
--- id-list inline (the `if info` drop is the same guard each consumer applied).
--- Returns `out`.
--- One engine call for the whole list: object.GetBuffsInfo(ids, true) answers
--- a map keyed by buff instance id (includeResourceInfo=true carries texture /
--- isPositive), and walking `buffs` keeps the engine's application order.
--- Checked on the live client with /mui perf buffs (2026-09-27): every id found
--- in the batch, `id` present, the same fields as GetBuffInfo. `id` is still
--- filled from the key if a batch entry ever lacks it — consumers key on it.
+-- Decode each batch once for the aspect, watch, dispel and strip consumers.
+-- Keep application order, omit missing entries and backfill missing ids.
 function Auras.DecodeBuffInfos( buffs, out )
 	if not out then out = {} end
-	_clearListPart( out )
+	local count = 0
 	if type( buffs ) == "table" and #buffs > 0 then
 		local map = object.GetBuffsInfo( buffs, true )
 		if type( map ) == "table" then
@@ -377,12 +346,77 @@ function Auras.DecodeBuffInfos( buffs, out )
 				local info = map[ id ]
 				if info then
 					if info.id == nil then info.id = id end
-					out[ #out + 1 ] = info
+					count = count + 1
+					out[ count ] = info
 				end
 			end
 		end
 	end
+	trim( out, count )
 	return out
+end
+
+-- Keep only the visible prefix of each row. In target mode, the second
+-- row starts with our own debuffs. Even when other casters fill the row
+-- first, keep looking for our own until they alone fill it.
+local function selectRows( slots, infos, excludeId, split, enlargeOwn, limit )
+	local first = slots._entries
+	if not first then first = {}; slots._entries = first end
+	local nFirst = 0
+	if not split then
+		for i = 1, #infos do
+			local info = infos[ i ]
+			if info.texture and (not excludeId or info.id ~= excludeId) then
+				nFirst = nFirst + 1
+				first[ nFirst ] = info
+				if nFirst == limit then break end
+			end
+		end
+		trim( first, nFirst )
+		return first
+	end
+
+	local second = slots._neg
+	if not second then second = {}; slots._neg = second end
+	local rest, myId
+	local nSecond, nRest = 0, 0
+	for i = 1, #infos do
+		local info = infos[ i ]
+		if info.texture and (not excludeId or info.id ~= excludeId) then
+			if info.isPositive then
+				if nFirst < limit then
+					nFirst = nFirst + 1
+					first[ nFirst ] = info
+				end
+			elseif nSecond < limit then
+				if enlargeOwn and not rest then
+					myId = avatar.GetId()
+					rest = slots._rest
+					if not rest then rest = {}; slots._rest = rest end
+				end
+				if not enlargeOwn or Formatting.BuffCasterId( info, info.id ) == myId then
+					nSecond = nSecond + 1
+					second[ nSecond ] = info
+				elseif nRest < limit then
+					nRest = nRest + 1
+					rest[ nRest ] = info
+				end
+			end
+			if nFirst == limit and nSecond == limit then break end
+		end
+	end
+	trim( first, nFirst )
+	local largeCount = 0
+	if rest then
+		largeCount = nSecond
+		for i = 1, math.min( nRest, limit - nSecond ) do
+			nSecond = nSecond + 1
+			second[ nSecond ] = rest[ i ]
+		end
+		trim( rest, nRest )
+	end
+	trim( second, nSecond )
+	return first, second, largeCount
 end
 
 function Auras.RefreshBuffSlots( slotList, unitId, mode, excludeId, buffs, infos, nowMs )
@@ -408,22 +442,13 @@ function Auras.RefreshBuffSlots( slotList, unitId, mode, excludeId, buffs, infos
 	end
 	if not infos or #infos == 0 then clearStrip( slotList ); return end
 
-	-- Single pass: gather valid buff infos. Caller-supplied excludeId drops
-	-- one buff (raid uses this to skip the aspect shown in the important
-	-- slot so the strip below doesn't duplicate it). Bucket tables live on
-	-- the slotList so they survive across calls — clearing their array part
-	-- is much cheaper than the fresh `local entries = {}` allocation we
-	-- used to do on every tick.
-	local entries = slotList._entries
-	if not entries then entries = {}; slotList._entries = entries
-	else _clearListPart( entries ) end
-	for i = 1, #infos do
-		local info = infos[ i ]
-		if info.texture and (not excludeId or info.id ~= excludeId) then
-			entries[ #entries + 1 ] = info
-		end
-	end
-	if #entries == 0 then clearStrip( slotList ); return end
+	local split = mode == Auras.BUFF_MODE_SPLIT or mode == Auras.BUFF_MODE_TARGET_SPLIT
+	local enlargeOwn = mode == Auras.BUFF_MODE_TARGET_SPLIT and Config.profile and Config.profile.ownDebuffsLarger ~= false
+	local capacity = slotList.lazy and slotList.lazy.capacity or (split and math.floor( #slotList / 2 ) or #slotList)
+	local limit = math.min( capacity, slotList.groupLimit or capacity )
+	if limit < 1 then clearStrip( slotList ); return end
+	local first, second, largeCount = selectRows( slotList, infos, excludeId, split, enlargeOwn, limit )
+	if #first == 0 and (not second or #second == 0) then clearStrip( slotList ); return end
 	nowMs = nowMs or common.GetAbsTimeMs()
 
 	-- Per-list layout context (set by bindBuffSlots). slotSize/slotGap/baseX
@@ -435,52 +460,11 @@ function Auras.RefreshBuffSlots( slotList, unitId, mode, excludeId, buffs, infos
 	local bxRow = slotList.baseX or 0
 	local row2  = by + szRow + gpRow
 
-	if mode == Auras.BUFF_MODE_SPLIT or mode == Auras.BUFF_MODE_TARGET_SPLIT then
-		-- Two rows: positive on top, negative on bottom. slotList is sized 2*N.
-		local pos = slotList._pos
-		if not pos then pos = {}; slotList._pos = pos else _clearListPart( pos ) end
-		local neg = slotList._neg
-		if not neg then neg = {}; slotList._neg = neg else _clearListPart( neg ) end
-		for _, info in ipairs( entries ) do
-			if info.isPositive then pos[ #pos + 1 ] = info
-			else                    neg[ #neg + 1 ] = info end
-		end
-
-		-- targetSplit: in the negative row, own debuffs come first and render
-		-- larger (SLOT_SZ_OWN, top-anchored to row2 so they extend downward
-		-- — frame Y.Size must accommodate row2 + SLOT_SZ_OWN).
-		local enlargeOwn = (mode == Auras.BUFF_MODE_TARGET_SPLIT) and (Config.profile and Config.profile.ownDebuffsLarger ~= false)
-		local isOwn = slotList._isOwn
-		if not isOwn then isOwn = {}; slotList._isOwn = isOwn else _clearSet( isOwn ) end
-		if enlargeOwn then
-			local myId = avatar.GetId()
-			local own = slotList._own
-			if not own then own = {}; slotList._own = own else _clearListPart( own ) end
-			local rest = slotList._rest
-			if not rest then rest = {}; slotList._rest = rest else _clearListPart( rest ) end
-			for _, info in ipairs( neg ) do
-				if Formatting.BuffCasterId( info, info.id ) == myId then
-					own[ #own + 1 ] = info
-					isOwn[ info ] = true
-				else
-					rest[ #rest + 1 ] = info
-				end
-			end
-			-- Re-pack neg in order: own first, then rest. Reuse the existing
-			-- neg list so we don't allocate a replacement.
-			_clearListPart( neg )
-			for _, e in ipairs( own )  do neg[ #neg + 1 ] = e end
-			for _, e in ipairs( rest ) do neg[ #neg + 1 ] = e end
-		end
-
-		local half = slotList.lazy and slotList.lazy.capacity or math.floor( #slotList / 2 )
-		slotList.firstUsed = fillRow( slotList, 1, half, slotList.firstUsed, pos, by, bxRow, szRow, gpRow, nil, nowMs )
-		slotList.secondUsed = fillRow( slotList, half + 1, half, slotList.secondUsed, neg, row2,
-			bxRow, szRow, gpRow, enlargeOwn and isOwn or nil, nowMs )
-	else
-		local capacity = slotList.lazy and slotList.lazy.capacity or #slotList
-		slotList.firstUsed = fillRow( slotList, 1, capacity, slotList.firstUsed, entries, by,
-			bxRow, szRow, gpRow, nil, nowMs )
+	slotList.firstUsed = fillRow( slotList, 1, slotList.firstUsed or capacity, first, by,
+		bxRow, szRow, gpRow, 0, nowMs )
+	if second then
+		slotList.secondUsed = fillRow( slotList, capacity + 1, slotList.secondUsed or capacity, second, row2,
+			bxRow, szRow, gpRow, largeCount, nowMs )
 	end
 end
 

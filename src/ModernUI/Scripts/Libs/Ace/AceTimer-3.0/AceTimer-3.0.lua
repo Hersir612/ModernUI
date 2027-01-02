@@ -19,7 +19,7 @@
 -- DelayedCall callback context, so one-shots should assume the same limits.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceTimer-3.0", 3
+local MAJOR, MINOR = "AceTimer-3.0", 4
 local AceTimer = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceTimer then return end
 
@@ -32,7 +32,7 @@ local mfloor, mhuge = math.floor, math.huge
 AceTimer.activeTimers = AceTimer.activeTimers or {}      -- wheel: repeating timers
 AceTimer.oneShots = AceTimer.oneShots or {}              -- engine DelayedCall one-shots
 AceTimer.frameCallbacks = AceTimer.frameCallbacks or {}  -- fn -> true, run every frame
-AceTimer.embeds = AceTimer.embeds or {}
+AceTimer.embeds = setmetatable(AceTimer.embeds or {}, { __mode = "k" })
 AceTimer.nextId = AceTimer.nextId or 0
 local activeTimers = AceTimer.activeTimers
 local oneShots = AceTimer.oneShots
@@ -67,8 +67,8 @@ local function releaseDriverIfIdle()
 	if next(activeTimers) then return end
 	nextWheelEnds = mhuge
 	if AceTimer._driver and not next(frameCallbacks) then
-		AceTimer._driver = false
 		common.UnRegisterFrameHandler()
+		AceTimer._driver = false
 	end
 end
 
@@ -126,8 +126,16 @@ end
 
 local function ensureDriver()
 	if AceTimer._driver then return end
-	AceTimer._driver = true
 	common.RegisterFrameHandler(onUpdate, false)
+	AceTimer._driver = true
+end
+
+-- Older drivers close over their own nextWheelEnds. Retaining one would make
+-- a new short repeat wait for the old deadline (possibly forever).
+if AceTimer._driver then
+	common.UnRegisterFrameHandler()
+	AceTimer._driver = false
+	ensureDriver()
 end
 
 ---------------------------------------------------------------------- scheduling
@@ -136,11 +144,14 @@ local function newTimer(self, looping, func, delay, ...)
 		AceCore.errorf("ScheduleTimer: 'callback' must be a function or method name.")
 	end
 	delay = tonumber(delay) or 0
-	if delay < MIN_DELAY then delay = MIN_DELAY end
+	local ms = delay * 1000
+	if ms ~= ms or ms == -mhuge or ms >= 2 ^ 63 then
+		AceCore.errorf("ScheduleTimer: delay must fit a signed 64-bit millisecond interval.")
+	end
+	if delay < MIN_DELAY then ms = MIN_DELAY * 1000 end
 
 	AceTimer.nextId = AceTimer.nextId + 1
 	local handle = AceTimer.nextId
-	local ms = delay * 1000
 
 	if not looping then
 		-- Engine-scheduled one-shot: no frame driver involved. The record is
@@ -157,12 +168,13 @@ local function newTimer(self, looping, func, delay, ...)
 			oneShots[handle] = nil
 			fireTimer(timer)
 		end
-		oneShots[handle] = timer
 		timer.ref = common.DelayedCall(mfloor(ms + 0.5), fire)
+		oneShots[handle] = timer
 		return handle
 	end
 
 	local ends = now() + ms
+	ensureDriver()
 	activeTimers[handle] = {
 		object = self, func = func, looping = true,
 		delay = ms, ends = ends,
@@ -170,7 +182,6 @@ local function newTimer(self, looping, func, delay, ...)
 		handle = handle,
 	}
 	if ends < nextWheelEnds then nextWheelEnds = ends end
-	ensureDriver()
 	return handle
 end
 
@@ -231,8 +242,8 @@ function AceTimer.RegisterFrameCallback(self, fn)
 	if type(fn) ~= "function" then
 		AceCore.errorf("RegisterFrameCallback: 'fn' must be a function.")
 	end
-	frameCallbacks[fn] = true
 	ensureDriver()
+	frameCallbacks[fn] = true
 end
 
 function AceTimer.UnregisterFrameCallback(self, fn)

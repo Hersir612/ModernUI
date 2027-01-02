@@ -45,6 +45,7 @@ local function readProfile( str )
 	end
 	if not Config:ValidateProfile( t ) then return false, "bad string" end
 	t.version = Config.CURRENT_SETTINGS_VERSION
+	t.buildProfiles = nil
 	return t
 end
 
@@ -57,6 +58,10 @@ function Config.MuiProfileImportString( str )
 end
 
 local activeShare
+
+function Config.IsProfileShareOpen()
+	return activeShare ~= nil
+end
 
 local function refreshProfilesOnClose( gui, f )
 	f:SetCallback( "OnClose", function()

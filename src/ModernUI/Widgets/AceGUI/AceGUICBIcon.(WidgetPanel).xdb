@@ -5,7 +5,7 @@
 <WidgetPanel>
 	<Name>Icon</Name>
 	<Priority>4</Priority>
-	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<BackLayer href="AceGUIEmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
 	<Placement>
 		<QuantumScale>false</QuantumScale>
 		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>20</Pos><HighPos>0</HighPos><Size>16</Size></X>

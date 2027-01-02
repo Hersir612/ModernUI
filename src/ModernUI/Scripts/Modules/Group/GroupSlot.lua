@@ -274,5 +274,5 @@ function slots:Clear( n )
 	Group.RefreshAuraWatchSlot( self.watches[ n ], nil )
 	Group.RefreshDispelSlot( self.dispels[ n ], nil )
 	Auras.RefreshBuffSlots( strip, nil )
-	strip._decoded, strip._entries, strip._pos, strip._neg, strip.groupTint = nil, nil, nil, nil, nil
+	strip._decoded, strip._entries, strip._neg, strip.groupTint = nil, nil, nil, nil
 end

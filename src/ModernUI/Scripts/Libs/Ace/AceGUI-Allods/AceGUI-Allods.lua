@@ -17,7 +17,7 @@
 -- pure Lua and fully headless-testable.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceGUI-Allods", 2
+local MAJOR, MINOR = "AceGUI-Allods", 3
 local AceGUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceGUI then return end
 
@@ -75,6 +75,9 @@ end
 function AceGUI:RegisterWidgetType(name, constructor, version)
 	version = version or 1
 	if self.WidgetVersions[name] and self.WidgetVersions[name] >= version then return end
+	-- Old constructors install methods directly on instances. Only the free
+	-- instances can be dropped now. Live ones are retired on release.
+	self.objPools[name] = nil
 	self.WidgetRegistry[name] = constructor
 	self.WidgetVersions[name] = version
 end
@@ -224,12 +227,14 @@ local function newWidget(wtype)
 		if not cons then error("AceGUI:Create(): no widget type '" .. tostring(wtype) .. "'.", 3) end
 		w = cons()
 		w.type = wtype
+		w._widgetVersion = AceGUI.WidgetVersions[wtype]
 		w._defaultWidth, w._defaultHeight = w._w, w._h
 	end
 	return w
 end
 
 local function delWidget(w)
+	if (w._widgetVersion or 1) ~= AceGUI.WidgetVersions[w.type] then return end
 	local pool = AceGUI.objPools[w.type]
 	if not pool then pool = {}; AceGUI.objPools[w.type] = pool end
 	pool[#pool + 1] = w

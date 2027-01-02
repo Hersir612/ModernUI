@@ -226,6 +226,7 @@ function TestMode.MuiTestStop( resetting, key )
 	if not key or not next( TestMode.active ) then TestMode.active, icons = nil, nil end
 	indexActive()
 	restore( old, resetting )
+	if old.class then E:SendMessage( "MUI_CLASS_PREVIEW" ) end
 	updateBadge()
 	Config.MuiTestOptionsChanged()
 end
@@ -241,7 +242,7 @@ local function available()
 	return not Visibility.uiHidden and avatar.IsExist() and id and object.IsExist( id ) and not object.IsInCombat( id )
 end
 
-function TestMode.MuiTestCommand( key )
+function TestMode.MuiTestCommand( key, class )
 	if key == "off" then TestMode.MuiTestStop(); return end
 	if not render[ key ] then
 		local labels = {}
@@ -259,7 +260,8 @@ function TestMode.MuiTestCommand( key )
 	Auras.HideBuffTooltipInstant()
 	ClassBar.HideClassBarTooltip()
 	TestMode.active = TestMode.active or {}
-	TestMode.active[ key ] = {}
+	TestMode.active[ key ] = { className = class }
+	if key == "class" then E:SendMessage( "MUI_CLASS_PREVIEW" ) end
 	indexActive()
 	paint( key, common.GetAbsTimeMs(), true )
 	updateBadge()

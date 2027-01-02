@@ -5,7 +5,7 @@
 <WidgetPanel>
 	<Name>Swatch</Name>
 	<Priority>11</Priority>
-	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<BackLayer href="AceGUIEmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
 	<Placement>
 		<X><Align>WIDGET_ALIGN_HIGH</Align><Pos>2</Pos><HighPos>2</HighPos><Size>36</Size></X>
 		<Y><Align>WIDGET_ALIGN_BOTH</Align><Pos>3</Pos><HighPos>3</HighPos></Y>

@@ -16,6 +16,7 @@ local mode
 local registered = {}
 local byId = {}
 local links = {}
+local layoutClass
 local session
 local directDragId, nextAnchorRefresh
 local HUD_KEY = "DnD:ModernUI.FixatorsHud"
@@ -39,8 +40,8 @@ local OPTIONS = {
 	PlayerCastBar    = { cat = "unitframes", tab = "cast"                     },
 	TargetCastBar    = { cat = "unitframes", tab = "cast"                     },
 	MinimapHeader    = { cat = "maps",       tab = "minimap"                  },
-	ClassBar         = { cat = "unitframes", tab = "general"                  },
-	BardBuffsFrame   = { cat = "bard",       tab = "general"                  },
+	ClassBar         = { cat = "classPanels" },
+	BardBuffsFrame   = { cat = "classPanels", class = "BARD" },
 	ExpBar           = { cat = "databars",   tab = "exp"                      },
 	RepBar           = { cat = "databars",   tab = "rep"                      },
 	SparkBar         = { cat = "databars",   tab = "spark"                    },
@@ -86,12 +87,13 @@ local function anchorOrigin(child, parent, side)
 		parent.posY + parent.sizeY * point[2] - child.sizeY * point[4]
 end
 
-local function createsCycle(id, parent, graph)
+local function createsCycle(id, parent, graph, alternate)
 	local seen = { [id] = true }
 	while parent do
 		if seen[parent] then return true end
 		seen[parent] = true
-		parent = graph[parent] and graph[parent].parent
+		local link = parent == "ClassBar" and alternate or graph[parent]
+		parent = link and link.parent
 	end
 	return false
 end
@@ -116,10 +118,26 @@ local function loadLinks(saved)
 	return valid
 end
 
+-- Only ClassBar has a class-specific parent. All other links must be
+-- valid with each saved ClassBar parent as well as with the current draft.
+local function conflicts(id, parent)
+	if createsCycle(id, parent, links) then return true end
+	if id == "ClassBar" or not layoutClass then return false end
+	local saved = Config.profile.moverLayout[ANCHORS_KEY]
+	if type(saved) ~= "table" then return false end
+	for class in pairs(Config.classResources) do
+		local alternate = saved[Config.ClassLayoutKey("ClassBar", class)]
+		if class ~= layoutClass and type(alternate) == "table" and createsCycle(id, parent, links, alternate) then
+			return true
+		end
+	end
+	return false
+end
+
 local function setAnchor(id, parent, side)
 	if not parent then links[id] = nil; return end
 	local child, target = byId[id], byId[parent]
-	if not child or not target or not SIDES[side] or createsCycle(id, parent, links) then return end
+	if not child or not target or not SIDES[side] or conflicts(id, parent) then return end
 	if not child.widget:IsValid() or not target.widget:IsValid() then return end
 	local p = child.widget:GetPlacementPlain()
 	local x, y = anchorOrigin(p, target.widget:GetPlacementPlain(), side)
@@ -164,7 +182,7 @@ end
 local function anchorChoices(id)
 	local names, order = {}, {}
 	for _, entry in ipairs(registered) do
-		if entry.widget:IsValid() and not createsCycle(id, entry.target.id, links) then
+		if entry.widget:IsValid() and not conflicts(id, entry.target.id) then
 			local candidate = entry.target.id
 			names[candidate] = entry.target.label
 			order[#order + 1] = candidate
@@ -188,7 +206,17 @@ local function writeLayout(writes, writeLinks)
 		if screen and key ~= HUD_KEY then rememberSize(value, screen.realSizeX, screen.realSizeY) end
 		store[key] = value or nil
 	end
-	if writeLinks then store[ANCHORS_KEY] = next(links) and E.Formatting.DeepCopy(links) or nil end
+	if writeLinks then
+		local saved = E.Formatting.DeepCopy(links)
+		if layoutClass then
+			for id, link in pairs(store[ANCHORS_KEY] or {}) do
+				if type(id) == "string" and id:match("^ClassBar%.") then saved[id] = link end
+			end
+			saved[Config.ClassLayoutKey("ClassBar", layoutClass)] = saved.ClassBar
+			saved.ClassBar = nil
+		end
+		store[ANCHORS_KEY] = next(saved) and saved or nil
+	end
 	Config.SaveSettings(true)
 end
 
@@ -264,7 +292,7 @@ local function register(id, widget, reactor, label)
 	if not (widget and reactor) then return end
 	local initial = position(widget:GetPlacementPlain())
 	local key = "DnD:" .. DnD.GetWidgetTreePath(widget)
-	local entry = { widget = widget, reactor = reactor, key = key, initial = initial }
+	local entry = { widget = widget, reactor = reactor, key = key, baseKey = key, initial = initial }
 	registered[#registered + 1] = entry
 	Widgets.byReactor[ reactor ] = entry
 	byId[id] = entry
@@ -289,7 +317,7 @@ local function register(id, widget, reactor, label)
 		reset = function()
 			links[id] = nil
 			applyPosition(widget, entry.initial)
-			session.writes[key] = false
+			session.writes[entry.key] = false
 			followAnchors()
 		end,
 	}
@@ -314,7 +342,7 @@ local function registerFrames()
 	register("TargetBuffsFrame", Target.wtTargetBuffsFrame, Target.wtTargetBuffsFrame, "Target buffs")
 	register("PlayerCastBar", Player.wtPlayerCastBar, Player.wtPlayerCastBar, "Player cast")
 	register("TargetCastBar", Target.wtTargetCastBar, Target.wtTargetCastBar, "Target cast")
-	register("ClassBar", ClassBar.wtClassBar, ClassBar.wtClassBar, "Class bar")
+	register("ClassBar", ClassBar.wtClassBar, ClassBar.wtClassBar, L.CFG_CLASS_PANELS)
 	register("PlayerAuraBars", AuraBars.wtPlayerAuraBars, AuraBars.wtPlayerAuraBars, "Player auras")
 	register("TargetAuraBars", AuraBars.wtTargetAuraBars, AuraBars.wtTargetAuraBars, "Target auras")
 	register("BardBuffsFrame", ClassBar.wtBardBuffsFrame, ClassBar.wtBardBuffsFrame, L.CFG_CAT_BARD)
@@ -466,6 +494,17 @@ local function recoverFrames(moved)
 	local layout, sw, sh = builtInLayout(false)
 	if sw <= 0 or sh <= 0 then return end
 	if not initialized then
+		-- All legacy copies originate from the same screen, including those
+		-- for classes that will first log in at another resolution.
+		if byId.ClassBar then
+			for class in pairs(Config.classResources) do
+				local key = Config.ClassLayoutKey(byId.ClassBar.baseKey, class)
+				local p = Config.profile.moverLayout[key]
+				if type(p) == "table" and not (finite(p.sw) and p.sw > 0 and finite(p.sh) and p.sh > 0) then
+					rememberSize(p, screenWidth or sw, screenHeight or sh)
+				end
+			end
+		end
 		for _, entry in ipairs(registered) do
 			if entry.widget:IsValid() and not links[entry.target.id] and not (moved and moved[entry.widget:GetName()]) then
 				project(entry, Config.profile.moverLayout[entry.key], sw, sh)
@@ -548,9 +587,9 @@ end
 local function openOptions(path)
 	local dialog = E and E.Libs and E.Libs.ACD
 	if dialog then
-		dialog:SelectGroup("ModernUI", path.cat, "tab_" .. path.tab, path.unit and ("unit_" .. path.unit))
+		dialog:SelectGroup("ModernUI", path.cat, path.tab and ("tab_" .. path.tab), path.unit and ("unit_" .. path.unit))
 	end
-	if E and E.Config and Config.OpenDialog and Config:OpenDialog() then
+	if E and E.Config and Config.OpenDialog and Config:OpenDialog(path.class) then
 		local frame = dialog and dialog.OpenFrames["ModernUI"]
 		if frame and frame.SetTopLevel then frame:SetTopLevel(9200) end
 	end
@@ -560,6 +599,7 @@ function Fixators.SetFramesLocked(locked, silent)
 	if not DnD then return end
 	for _, entry in ipairs(registered) do
 		entry.disabled = locked or (mode and mode:IsActive())
+			or (entry == byId.ClassBar and E.TestMode.active and E.TestMode.active.class ~= nil)
 		DnD.Enable(entry.reactor, not entry.disabled)
 	end
 	Config.profile.framesLocked = locked
@@ -661,13 +701,31 @@ end
 local function restoreLayout()
 	local layout = type(Config.profile.moverLayout) == "table" and Config.profile.moverLayout or {}
 	Config.profile.moverLayout = layout
-	links = loadLinks(layout[ANCHORS_KEY])
+	local class = ClassBar._classCache
+	layoutClass = Config.classResources[class] and class or nil
+	local saved = type(layout[ANCHORS_KEY]) == "table" and layout[ANCHORS_KEY] or nil
+	if byId.ClassBar then byId.ClassBar.key = byId.ClassBar.baseKey end
+	if layoutClass and byId.ClassBar then
+		Config.SplitClassLayout(layout)
+		byId.ClassBar.key = Config.ClassLayoutKey(byId.ClassBar.baseKey, layoutClass)
+		local active = {}
+		for id, link in pairs(saved or {}) do
+			if type(id) == "string" and not id:match("^ClassBar%.") then active[id] = link end
+		end
+		active.ClassBar = saved and saved[Config.ClassLayoutKey("ClassBar", layoutClass)]
+		saved = active
+	end
+	links = loadLinks(saved)
 	for _, entry in ipairs(registered) do
 		local p = layout[entry.key]
 		if type(p) ~= "table" or not finite(p.posX) or not finite(p.posY) then p = entry.initial end
 		applyPosition(entry.widget, p)
 	end
 	initialized = false
+end
+
+function Fixators.IsEditing()
+	return directDragId ~= nil or (mode and mode:IsActive())
 end
 
 function Fixators.BeforeProfileChange()
@@ -778,6 +836,7 @@ end
 
 function Fixators.EnterFixators(source)
 	if not mode or (DnD.IsDragging and DnD.IsDragging()) then return end
+	if E.TestMode.active and E.TestMode.active.class then E.TestMode.MuiTestStop(false, "class") end
 	Widgets.BindAceWindowHost()
 	Config.ApplyAceTheme()
 	if mode:Enter() and source == "legacy" then previewLegacyBars() end
@@ -797,12 +856,20 @@ function Fixators:Bind()
 end
 
 function Fixators:Setup()
+	if mode and byId.ClassBar and layoutClass ~= ClassBar._classCache then
+		Fixators.BeforeProfileChange()
+		restoreLayout()
+	end
 	local changed = reconcileLegacyBars()
 	recoverFrames()
 	if changed then Config.SaveSettings(true) end
 end
 
 function Fixators:Register()
+	self:RegisterMessage( "MUI_CLASS_PREVIEW", function()
+		if E.TestMode.active and E.TestMode.active.class then Fixators.ExitFixators() end
+		Fixators.SetFramesLocked(Config.profile.framesLocked ~= false, true)
+	end )
 	self:RegisterMessage( "MUI_DATA_BAR_RESIZED", function() Fixators.RefreshDataBarPositions() end )
 	self:Listen( "EVENT_POS_CONVERTER_CHANGED", function() resizeMovers() end )
 end

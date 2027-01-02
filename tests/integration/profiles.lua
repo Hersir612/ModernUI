@@ -22,6 +22,27 @@ do
 		s.version = E.Config.CURRENT_SETTINGS_VERSION
 		return s
 	end
+	do
+		local key = "DnD:ModernUI.ClassBar"
+		local profile = legacyGolden({
+			version = 79, classBarShowCount = false, classBarPipWidth = 120,
+			showBardBuffs = true, showBardBuffsAttack = false, showBardBuffsDefense = true,
+			showBardBuffsGain = false, bardBuffsShowTimer = false, bardBuffsAlpha = 0, bardBuffsIconSize = 48,
+			moverLayout = { [key] = {posX=2,posY=5}, MoverAnchors = {
+				ClassBar = {parent="PlayerName",side="bottom",x=5,y=12},
+			} },
+		})
+		local t, m = profile.classPanels.BARD.tracker, profile.moverLayout
+		ok(profile.version == 80 and profile.classBarPipWidth == 120 and profile.classBarShowCount == false
+			and t.showBardBuffs and not t.showBardBuffsAttack and t.showBardBuffsDefense
+			and not t.showBardBuffsGain and not t.bardBuffsShowTimer and t.bardBuffsAlpha == 0
+			and t.bardBuffsIconSize == 48 and profile.bardBuffsAlpha == nil and profile.showBardBuffs == nil,
+			"v79 preserves common settings and all seven bard fields, including false and zero")
+		m[key..".BARD"].posX = 77
+		m.MoverAnchors["ClassBar.BARD"].x = 0
+		ok(not m[key] and not m.MoverAnchors.ClassBar and m[key..".DRUID"].posX == 2
+			and m.MoverAnchors["ClassBar.DRUID"].x == 5, "distinct copies of the old class position and anchor")
+	end
 	local applies = 0
 	E.Config.ApplyAllRefresh = function() applies = applies + 1 end
 
@@ -64,13 +85,23 @@ do
 	E.Config.MigrateLegacySettings()
 	local upgraded = __store["MUI_T_Fresh"]
 	local active, other = upgraded.profiles.Default, upgraded.profiles.Second
-	ok(active.version == 78 and active.groupClickLeftName == "Potion" and active.groupClickLeft == "item"
+	ok(active.version == 80 and active.groupClickLeftName == "Potion" and active.groupClickLeft == "item"
 		and active.groupClickRightShift == "target" and active.bagsStockBank == false and active.bagsStockSkin
 		and active.groupSmartResCombat == false and active.groupSmartResOutOfCombat == false,
 		"v77 upgrade preserves mouse bindings and the bank opt-out")
-	ok(upgraded.profileKeys.Other == "Second" and other.version == 78 and other.groupClickLeft == "disabled"
+	ok(upgraded.profileKeys.Other == "Second" and other.version == 80 and other.groupClickLeft == "disabled"
 		and other.groupSmartResOutOfCombat == false and other.groupSmartResCombat == false,
 		"inactive v77 profiles upgrade without changing the character mapping")
+
+	for _, prior in ipairs({"left", "right", "center", "absent"}) do
+		local data = {version=78, npNameAlign=prior ~= "absent" and prior or nil}
+		E.Config.MigrateSettings(data)
+		ok(data.version == 80 and data.npNameAlign == (prior == "right" and "right" or "center"),
+			"v78 name alignment: "..prior)
+		data.npNameAlign = "left"
+		E.Config.MigrateSettings(data)
+		ok(data.npNameAlign == "left", "v79 keeps a manual selection")
+	end
 
 	-- 2) legacy upgrade: flat v5 section + old profile slots
 	local legacySeed = {
@@ -247,7 +278,19 @@ do
 	refused({ portraits3DTune = { unknown = {} } }, "empty portrait override")
 	refused({ npStockBarsPrev = { unknown = true } }, "retired stash")
 	refused({ modernPositions = { _captureSize = { sw = 1920, sh = 1080 } } }, "only capture metadata")
+	refused({ version = 79, showBardBuffs = 0 }, "invalid old tracker type")
+	refused({ version = 80, classPanels = { BARD = { tracker = {} } } }, "empty class settings")
 	ok(migrations == 0, "profile import rejects unrecognisable tables before running any migration")
+	local function badPanel(class, panel)
+		refused({ version = 80, tickMs = 123, classPanels = { [class] = panel } }, "invalid class panel " .. class)
+	end
+	badPanel("UNKNOWN", {stock=true})
+	badPanel("DRUID", {stock=true})
+	badPanel("MAGE", {stockPlayer=true})
+	badPanel("BARD", {tracker={bardBuffsAlpha=2}})
+	badPanel("BARD", {hidden={PriestFaith=true}})
+	badPanel("WARRIOR", {classBarPipWidth=-1})
+	badPanel("ENGINEER", {colors={EngineerCooling={r=1,g=0,b=2,a=1}}})
 	refused({ version = 54, colors = { npBarBg = 4 } }, "v54 malformed colour")
 	refused({ version = 54, tickMs = 123, colors = { npBarBg = 4 } }, "v54 malformed colour alongside valid fields")
 	refused({ version = 54, tickMs = 123, colors = false }, "v54 malformed palette")
@@ -324,12 +367,22 @@ do
 		"old exports without live frame positions retain the active layout")
 	profile.moverLayout = nil
 	ok(config.MuiProfileImportString(previous), "profile import restores the original profile")
+	ok(import({version=78, npNameAlign="left"}) and profile.npNameAlign == "center", "v78 full import centers names")
+	ok(import({version=78, npNameAlign="right"}) and profile.npNameAlign == "right", "v78 right alignment survives")
+	profile.npNameAlign = "left"
+	local aligned = config.MuiProfileExportString()
+	profile.npNameAlign = "center"
+	ok(config.MuiProfileImportString(aligned) and profile.npNameAlign == "left", "v79 export retains manual left")
+	local scoped = config.NpExportString()
+	profile.npNameAlign = "right"
+	ok(config.NpImportString(scoped) and profile.npNameAlign == "left", "scoped export retains manual left")
+	config.MuiProfileImportString(previous)
 	profile.groupClickLeft, profile.groupSmartResOutOfCombat = "menu", true
 	local withRes = config.MuiProfileExportString()
 	profile.groupClickLeft, profile.groupSmartResOutOfCombat = "default", false
 	ok(config.MuiProfileImportString(withRes) and profile.groupClickLeft == "menu"
 		and profile.groupSmartResOutOfCombat == true and profile.groupSmartResCombat == false,
-		"v78 export restores independent smart resurrection and the underlying click binding")
+		"current export restores independent smart resurrection and the underlying click binding")
 	config.MuiProfileImportString(previous)
 	profile.moverLayout = positions
 	local beforeActivate = applies

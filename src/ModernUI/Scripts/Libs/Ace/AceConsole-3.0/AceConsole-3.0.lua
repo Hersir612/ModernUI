@@ -9,7 +9,7 @@
 -- Print routes to the "Дополнения" chat via SendSelfChatMessage.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceConsole-3.0", 1
+local MAJOR, MINOR = "AceConsole-3.0", 2
 local AceConsole = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceConsole then return end
 
@@ -21,7 +21,7 @@ local tconcat = table.concat
 local strfind, strsub, strmatch, strlower = string.find, string.sub, string.match, string.lower
 local max = math.max
 
-AceConsole.embeds = AceConsole.embeds or {}
+AceConsole.embeds = setmetatable(AceConsole.embeds or {}, { __mode = "k" })
 AceConsole.commands = AceConsole.commands or {}  -- lowercased name -> { obj, func }
 
 ------------------------------------------------------------------------ printing
@@ -29,18 +29,23 @@ function AceConsole.Print(self, ...)
 	-- `self` is the embedder (or the lib) and is never part of the output.
 	local n = select("#", ...)
 	local parts = {}
-	for i = 1, n do parts[i] = tostring((select(i, ...))) end
-	AceCore.Print("echo", tconcat(parts, " "))
+	for i = 1, n do parts[i] = FromWS((select(i, ...))) or "nil" end
+	AceCore.Print("message", tconcat(parts, " "))
 end
 
 function AceConsole.Printf(self, fmt, ...)
-	AceCore.Print("echo", string.format(tostring(fmt), ...))
+	AceCore.Print("message", string.format(tostring(fmt), ...))
 end
 
 --------------------------------------------------------------------------- GetArgs
--- Faithful port of upstream AceConsole:GetArgs — quote-aware, returns each arg
--- plus the next start position (recursively). |H/|T escapes kept for parity even
--- though Allods slash text has none.
+-- Quote-aware parser. The position always follows exactly numargs results,
+-- even if the command has fewer arguments (no position in an argument slot).
+local function missingArgs(count)
+	if count < 1 then return 1e9 end
+	return nil, missingArgs(count - 1)
+end
+
+-- Preserve the |H and |T escape handling for upstream callers.
 function AceConsole.GetArgs(self, str, numargs, startpos)
 	numargs = numargs or 1
 	startpos = max(startpos or 1, 1)
@@ -48,7 +53,7 @@ function AceConsole.GetArgs(self, str, numargs, startpos)
 	local pos = startpos
 	pos = strfind(str, "[^ ]", pos)
 	if not pos then
-		return nil, 1e9
+		return missingArgs(numargs)
 	end
 
 	if numargs < 1 then
@@ -91,7 +96,7 @@ function AceConsole.GetArgs(self, str, numargs, startpos)
 		end
 	end
 
-	return strsub(str, startpos), 1e9
+	return strsub(str, startpos), missingArgs(numargs - 1)
 end
 
 ------------------------------------------------------------------- slash dispatch
@@ -115,8 +120,8 @@ end
 
 local function ensureSlashDriver()
 	if AceConsole._slashDriver then return end
-	AceConsole._slashDriver = true
 	common.RegisterEventHandler(onUnknownSlash, "EVENT_UNKNOWN_SLASH_COMMAND")
+	AceConsole._slashDriver = onUnknownSlash
 end
 
 function AceConsole.RegisterChatCommand(self, command, func)
@@ -124,14 +129,21 @@ function AceConsole.RegisterChatCommand(self, command, func)
 		AceCore.errorf("RegisterChatCommand: 'command' must be a string.")
 	end
 	func = func or command
-	AceConsole.commands[strlower(command)] = { obj = self, func = func }
 	ensureSlashDriver()
+	AceConsole.commands[strlower(command)] = { obj = self, func = func }
 	return true
 end
 
 function AceConsole.UnregisterChatCommand(self, command)
-	if type(command) == "string" then
-		AceConsole.commands[strlower(command)] = nil
+	if type(command) ~= "string" then return end
+	local key = strlower(command)
+	local entry = AceConsole.commands[key]
+	if not entry or entry.obj ~= self then return end
+	AceConsole.commands[key] = nil
+	-- Version 1 recorded only a boolean; its shared handler must stay installed.
+	if not next(AceConsole.commands) and type(AceConsole._slashDriver) == "function" then
+		common.UnRegisterEventHandler(AceConsole._slashDriver, "EVENT_UNKNOWN_SLASH_COMMAND")
+		AceConsole._slashDriver = nil
 	end
 end
 

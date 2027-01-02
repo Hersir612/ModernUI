@@ -35,6 +35,10 @@ local WIN_H  = 28 + PAGE_H + 30 + 28   -- title bar, page, footer row, status li
 local _currentPage = 1
 local _win         = nil   -- { frame, page, footer } while the wizard is open
 
+function Config.IsInstallWizardOpen()
+	return _win ~= nil
+end
+
 -- Helper: read the live screen size; falls back to 1920x1080 if the engine
 -- doesn't return params (very early init).
 local function _screenSize()
@@ -44,6 +48,13 @@ local function _screenSize()
 	return sw, sh
 end
 
+local function finishClassPreview()
+	if E.TestMode.active and E.TestMode.active.class then
+		E.TestMode.MuiTestStop( false, "class" )
+		Fixators.RefreshFixatorAnchors()
+	end
+end
+
 -- Walk DnD.Widgets and snapshot each managed widget's current placement
 -- into settings[settingsKey], keyed by widget name. Captured positions
 -- are stored as ABSOLUTE pixels; the active screen size is also stored
@@ -51,8 +62,21 @@ end
 -- the preset to the user's current resolution.
 local function _captureLayout( settingsKey )
 	if not DnD or not DnD.Widgets or not Config.profile then return 0 end
+	finishClassPreview()
+	local previous = Config.profile[ settingsKey ] or {}
 	Config.profile[ settingsKey ] = {}
 	local sw, sh = _screenSize()
+	-- Preserve captures from other classes at their original screen sizes.
+	for class in pairs( Config.classResources ) do
+		local key = Config.ClassLayoutKey( "ClassBar", class )
+		local old = previous[ key ] or previous.ClassBar
+		if old then
+			local saved = Formatting.DeepCopy( old )
+			local size = previous._captureSize or {}
+			saved.sw, saved.sh = old.sw or size.sw, old.sh or size.sh
+			Config.profile[ settingsKey ][ key ] = saved
+		end
+	end
 	Config.profile[ settingsKey ]._captureSize = { sw = sw, sh = sh }
 	local n = 0
 	for _, info in pairs( DnD.Widgets ) do
@@ -60,6 +84,7 @@ local function _captureLayout( settingsKey )
 			local name = info.wtMovable:GetName()
 			local p    = info.wtMovable:GetPlacementPlain()
 			if type( name ) == "string" and type( p ) == "table" then
+				if name == "ClassBar" then name = Config.ClassLayoutKey( name, E.ClassBar._classCache ) end
 				Config.profile[ settingsKey ][ name ] = {
 					posX     = p.posX,     posY     = p.posY,
 					highPosX = p.highPosX, highPosY = p.highPosY,
@@ -79,6 +104,7 @@ function Config.ApplyInstallLayout( modern )
 	local settingsKey = modern and "modernPositions" or "classicPositions"
 	if not DnD or not DnD.Widgets then return false end
 	if Fixators.ExitFixators then Fixators.ExitFixators() end
+	finishClassPreview()
 	if Config.ApplyAllRefresh then Config.ApplyAllRefresh() end
 	local saved = Config.profile and Config.profile[ settingsKey ]
 	if type( saved ) ~= "table" or not next( saved ) then
@@ -89,20 +115,24 @@ function Config.ApplyInstallLayout( modern )
 	local cap    = saved._captureSize
 	local rx     = (type( cap ) == "table" and cap.sw and cap.sw > 0) and (sw / cap.sw) or 1
 	local ry     = (type( cap ) == "table" and cap.sh and cap.sh > 0) and (sh / cap.sh) or 1
-	local function sx( v ) return v and math.floor( v * rx + 0.5 ) or v end
-	local function sy( v ) return v and math.floor( v * ry + 0.5 ) or v end
+	local function scale( v, ratio ) return v and math.floor( v * ratio + 0.5 ) or v end
 
 	local moved = {}
 	for _, info in pairs( DnD.Widgets ) do
 		if info.wtMovable and info.wtMovable.GetName then
 			local name = info.wtMovable:GetName()
 			local rec  = type( name ) == "string" and saved[ name ] or nil
+			local x, y = rx, ry
+			if name == "ClassBar" then
+				rec = saved[ Config.ClassLayoutKey( name, E.ClassBar._classCache ) ] or rec
+				if rec and rec.sw and rec.sh and rec.sw > 0 and rec.sh > 0 then x, y = sw / rec.sw, sh / rec.sh end
+			end
 			if rec then
 				local scaled = {
-					posX     = sx( rec.posX ),
-					posY     = sy( rec.posY ),
-					highPosX = sx( rec.highPosX or rec.posX ),
-					highPosY = sy( rec.highPosY or rec.posY ),
+					posX     = scale( rec.posX, x ),
+					posY     = scale( rec.posY, y ),
+					highPosX = scale( rec.highPosX or rec.posX, x ),
+					highPosY = scale( rec.highPosY or rec.posY, y ),
 				}
 				local p = info.wtMovable:GetPlacementPlain()
 				if type( p ) == "table" then

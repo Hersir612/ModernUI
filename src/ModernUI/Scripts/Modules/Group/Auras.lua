@@ -54,6 +54,24 @@ local function classifyAura( groups, isPositive )
 		or (Config.profile.groupAuraControl and E.Auras.IsControl( groups ))
 end
 
+-- With no priorities or consumables, the client order is already final.
+-- Group flags alone decide visibility, even for effects without a name.
+local NO_GROUPS = {}
+local function filterByGroup( row, infos )
+	row.auraOrder, row.auraOrderRank, row.auras.groupTint = nil, nil, nil
+	local output = row.filtered or {}
+	row.filtered = output
+	local count = 0
+	for _, info in ipairs( infos ) do
+		if classifyAura( info.groups or NO_GROUPS, info.isPositive ) then
+			count = count + 1
+			output[ count ] = info
+		end
+	end
+	for i = #output, count + 1, -1 do output[ i ] = nil end
+	return output
+end
+
 function Group.GroupToolsAuras( kind, n, infos, sample )
 	local filter = Config.profile.groupCustomizeAuras
 	local row = sample or Group.panels[ kind ].rows[ n ]
@@ -64,6 +82,7 @@ function Group.GroupToolsAuras( kind, n, infos, sample )
 		return infos
 	end
 	if not auraRanks then readAuras() end
+	if not Group.consumables and not next( auraRanks ) then return filterByGroup( row, infos ) end
 	if Group.consumables and not consumableMap then
 		consumableMap = {}
 		for _, name in ipairs( L.GROUP_CONSUMABLES ) do consumableMap[ name:lower() ] = true end
@@ -76,9 +95,9 @@ function Group.GroupToolsAuras( kind, n, infos, sample )
 	local auras = row.auras
 	auras.groupTint = auras.groupTint or {}
 	for id in pairs( auras.groupTint ) do auras.groupTint[ id ] = nil end
-	for i = #order, 1, -1 do ranks[ order[ i ] ], order[ i ], output[ i ] = nil, nil, nil end
+	for i = #order, 1, -1 do ranks[ order[ i ] ], order[ i ] = nil, nil end
 	for i, info in ipairs( infos ) do
-		local groups = info.groups or {}
+		local groups = info.groups or NO_GROUPS
 		local key = E.AuraBars.AuraBuffNameKey( info )
 		local rank = auraRanks[ key ]
 		local supply = Group.consumables and (groups.Food or consumableMap[ key ])
@@ -91,5 +110,6 @@ function Group.GroupToolsAuras( kind, n, infos, sample )
 	end
 	table.sort( order, function( a, b ) return ranks[ a ] == ranks[ b ] and a < b or ranks[ a ] < ranks[ b ] end )
 	for i, idx in ipairs( order ) do output[ i ] = infos[ idx ] end
+	for i = #output, #order + 1, -1 do output[ i ] = nil end
 	return output
 end

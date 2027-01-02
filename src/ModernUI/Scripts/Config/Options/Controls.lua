@@ -72,8 +72,8 @@ Config.CATEGORIES = {
 		{ key = "colors",  label = "CFG_TAB_UF_COLORS"  },
 		{ key = "range",   label = "CFG_TAB_UF_RANGE"   },
 	} },
-	{ key = "bard",         label = "CFG_CAT_BARD",        tabs = {
-		{ key = "general", label = "CFG_TAB_BARD_GENERAL" },
+	{ key = "classPanels",  label = "CFG_CLASS_PANELS",        tabs = {
+		{ key = "general", label = "CFG_TAB_UF_GENERAL" },
 	} },
 	{ key = "skins",        label = "CFG_CAT_SKINS",       stub = true, tabs = {
 		{ key = "talkinghead", label = "CFG_TAB_SK_TALKING" },
@@ -196,11 +196,11 @@ Config.schema.rows = {
 	  } },
 	{ defaultValue = 10, kind = "stepper",  category = "unitframes", tab = "general", key = "maxBuffs",          label = "CFG_BUFFS",
 	  min = 1, max = 30, step = 1 },
-	{ defaultValue = true, kind = "toggle",   category = "unitframes", tab = "general", key = "classBarShowCount", label = "CFG_CLASSBAR_COUNT" },
-	{ defaultValue = false, kind = "toggle",   category = "unitframes", tab = "general", key = "classBarChrome",    label = "CFG_CLASSBAR_CHROME" },
-	{ defaultValue = 80, kind = "stepper",  category = "unitframes", tab = "general", key = "classBarPipWidth",  label = "CFG_CLASSBAR_WIDTH",  min = 20, max = 200, step = 4 },
-	{ defaultValue = 18, kind = "stepper",  category = "unitframes", tab = "general", key = "classBarPipHeight", label = "CFG_CLASSBAR_HEIGHT", min = 8,  max = 48,  step = 2 },
-	{ defaultValue = 11, kind = "stepper",  category = "unitframes", tab = "general", key = "classBarFontSize",  label = "CFG_CLASSBAR_FONT",   min = 6,  max = 24,  step = 1 },
+	{ defaultValue = true, kind = "toggle",   category = "classPanels", tab = "general", key = "classBarShowCount", label = "CFG_CLASSBAR_COUNT" },
+	{ defaultValue = false, kind = "toggle",   category = "classPanels", tab = "general", key = "classBarChrome",    label = "CFG_CLASSBAR_CHROME" },
+	{ defaultValue = 80, kind = "stepper",  category = "classPanels", tab = "general", key = "classBarPipWidth",  label = "CFG_CLASSBAR_WIDTH",  min = 20, max = 200, step = 4 },
+	{ defaultValue = 18, kind = "stepper",  category = "classPanels", tab = "general", key = "classBarPipHeight", label = "CFG_CLASSBAR_HEIGHT", min = 8,  max = 48,  step = 2 },
+	{ defaultValue = 11, kind = "stepper",  category = "classPanels", tab = "general", key = "classBarFontSize",  label = "CFG_CLASSBAR_FONT",   min = 6,  max = 24,  step = 1 },
 	{ defaultValue = true, kind = "toggle",   category = "unitframes", tab = "general", key = "smoothbars",        label = "CFG_SMOOTH_BARS"     },
 
 	-- UnitFrames > Одиночные юниты (per-unit sub-tabs: player/target/pet/tot)
@@ -429,7 +429,7 @@ Config.schema.rows = {
 
 	-- Nameplates > Оформление
 	{ defaultValue = 16, kind = "stepper", category = "nameplates", tab = "style", key = "npNameFont", label = "NP_NAMEFONT", min = 10, max = 24, step = 1 },
-	{ defaultValue = "left", kind = "dropdown", category = "nameplates", tab = "style", key = "npNameAlign", label = "NP_NAMEALIGN", options = {
+	{ defaultValue = "center", kind = "dropdown", category = "nameplates", tab = "style", key = "npNameAlign", label = "NP_NAMEALIGN", options = {
 		{ value = "left", label = "NP_OPT_LEFT" }, { value = "center", label = "NP_OPT_CENTER" }, { value = "right", label = "NP_OPT_RIGHT" } } },
 	{ defaultValue = 0, kind = "stepper", category = "nameplates", tab = "style", key = "npNameOffset", label = "NP_NAMEOFFSET", min = -8, max = 8, step = 1 },
 	{ defaultValue = 0, kind = "stepper", category = "nameplates", tab = "style", key = "npHpOffset", label = "NP_HPOFFSET", min = -8, max = 8, step = 1 },
@@ -675,14 +675,14 @@ Config.schema.rows = {
 	{ defaultValue = true, kind = "toggle", category = "modulectrl", tab = "default", key = "useStockMount",   label = "CFG_USE_STOCK_MOUNT"   },
 
 	-- Bard buff tracker (class-gated; settings always live but UI only renders for BARD).
-	{ defaultValue = false, kind = "toggle",  category = "bard", tab = "general", key = "showBardBuffs",        label = "CFG_BARD_ENABLE"  },
-	{ defaultValue = true, kind = "toggle",  category = "bard", tab = "general", key = "showBardBuffsAttack",  label = "CFG_BARD_ATTACK"  },
-	{ defaultValue = true, kind = "toggle",  category = "bard", tab = "general", key = "showBardBuffsDefense", label = "CFG_BARD_DEFENSE" },
-	{ defaultValue = true, kind = "toggle",  category = "bard", tab = "general", key = "showBardBuffsGain",    label = "CFG_BARD_GAIN"    },
-	{ defaultValue = true, kind = "toggle",  category = "bard", tab = "general", key = "bardBuffsShowTimer",   label = "CFG_BARD_TIMER"   },
-	{ defaultValue = 32, kind = "stepper", category = "bard", tab = "general", key = "bardBuffsIconSize",    label = "CFG_BARD_SIZE",
+	{ defaultValue = false, kind = "toggle",  category = "classPanels", tab = "general", tracker = true, key = "showBardBuffs",        label = "CFG_BARD_ENABLE"  },
+	{ defaultValue = true, kind = "toggle",  category = "classPanels", tab = "general", tracker = true, key = "showBardBuffsAttack",  label = "CFG_BARD_ATTACK"  },
+	{ defaultValue = true, kind = "toggle",  category = "classPanels", tab = "general", tracker = true, key = "showBardBuffsDefense", label = "CFG_BARD_DEFENSE" },
+	{ defaultValue = true, kind = "toggle",  category = "classPanels", tab = "general", tracker = true, key = "showBardBuffsGain",    label = "CFG_BARD_GAIN"    },
+	{ defaultValue = true, kind = "toggle",  category = "classPanels", tab = "general", tracker = true, key = "bardBuffsShowTimer",   label = "CFG_BARD_TIMER"   },
+	{ defaultValue = 32, kind = "stepper", category = "classPanels", tab = "general", tracker = true, key = "bardBuffsIconSize",    label = "CFG_BARD_SIZE",
 	  min = 16, max = 64, step = 4 },
-	{ defaultValue = 0.30, kind = "stepper", category = "bard", tab = "general", key = "bardBuffsAlpha",       label = "CFG_BARD_ALPHA",
+	{ defaultValue = 0.30, kind = "stepper", category = "classPanels", tab = "general", tracker = true, key = "bardBuffsAlpha",       label = "CFG_BARD_ALPHA",
 	  min = 0, max = 100, step = 5 },
 	-- DataBars > Experience / Reputation / Spark (Tier 1)
 	{ defaultValue = true, kind = "toggle",  category = "datatexts", tab = "general", key = "showDataTexts", label = "CFG_DT_SHOW" },

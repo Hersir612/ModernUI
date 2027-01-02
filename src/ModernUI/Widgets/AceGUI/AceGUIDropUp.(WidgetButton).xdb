@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<WidgetButton>
+	<Name>DropUp</Name>
+	<BackLayer href="AceGUIEmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<Priority>8</Priority>
+	<Placement>
+		<X><Align>WIDGET_ALIGN_HIGH</Align><Size>20</Size></X>
+		<Y><Align>WIDGET_ALIGN_LOW</Align><HighPos>0</HighPos><Size>20</Size></Y>
+	</Placement>
+	<Visible>false</Visible>
+	<IgnoreDblClick>true</IgnoreDblClick>
+	<Variants>
+		<Item>
+			<Reaction>acegui_drop_up</Reaction>
+			<ReactionOnUp>true</ReactionOnUp>
+			<LayerHighlight href="AceGUIRowHi.(WidgetLayerSimpleTexture).xdb" />
+			<StateNormal><LayerMain href="Textures/AceSkinScrollUp.(WidgetLayerSimpleTexture).xdb" /></StateNormal>
+			<StatePushed><LayerMain href="Textures/AceSkinScrollUp.(WidgetLayerSimpleTexture).xdb" /></StatePushed>
+			<PushedOffset x="0" y="1" />
+		</Item>
+	</Variants>
+</WidgetButton>

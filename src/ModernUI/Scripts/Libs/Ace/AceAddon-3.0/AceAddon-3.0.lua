@@ -10,7 +10,7 @@
 --     enable while the parent is running.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceAddon-3.0", 3
+local MAJOR, MINOR = "AceAddon-3.0", 4
 local AceAddon = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceAddon then return end
 
@@ -22,33 +22,34 @@ AceAddon.addons = AceAddon.addons or {}
 AceAddon.statuses = AceAddon.statuses or {}          -- name -> running bool
 AceAddon.initializequeue = AceAddon.initializequeue or {}
 AceAddon.enablequeue = AceAddon.enablequeue or {}
-AceAddon.embeds = AceAddon.embeds or setmetatable({}, {
+AceAddon.embeds = setmetatable(AceAddon.embeds or {}, {
+	__mode = "k",
 	__index = function(t, k) local v = {}; rawset(t, k, v); return v end,
 })
 
 local Addon = {}  -- prototype methods, embedded onto every addon/module
 
 ------------------------------------------------------------------- library embedding
-local function EmbedLibrary(target, major, silent, offset)
+local function getLibrary(major)
 	local lib = LibStub(major, true)
 	if not lib then
-		if not silent then
-			error(("EmbedLibrary: %q cannot be found."):format(tostring(major)), offset or 2)
-		end
-		return
+		error(("EmbedLibrary: %q cannot be found."):format(tostring(major)), 4)
 	end
-	if type(lib.Embed) == "function" then
-		lib:Embed(target)
-		tinsert(AceAddon.embeds[target], major)
-	elseif not silent then
-		error(("EmbedLibrary: %q is not Embed-capable."):format(tostring(major)), offset or 2)
+	if type(lib.Embed) ~= "function" then
+		error(("EmbedLibrary: %q is not Embed-capable."):format(tostring(major)), 4)
 	end
+	return lib
+end
+
+local function validateLibraries(...)
+	for i = 1, select("#", ...) do getLibrary((select(i, ...))) end
 end
 
 function AceAddon:EmbedLibraries(target, ...)
 	for i = 1, select("#", ...) do
 		local major = select(i, ...)
-		EmbedLibrary(target, major, false, 3)
+		getLibrary(major):Embed(target)
+		tinsert(self.embeds[target], major)
 	end
 end
 
@@ -65,14 +66,25 @@ local function avatarReady()
 	return avatar.IsExist() == true
 end
 
-function AceAddon:InitializeAddon(addon)
-	if addon.__initialized then return end
-	addon.__initialized = true
+local function initialize(addon)
+	if addon.__initialized then return true end
+	local parent = rawget(addon, "__parent")
+	if parent and not parent.__initialized then return false end
 	if addon.OnInitialize then addon:OnInitialize() end
+	addon.__initialized = true
+	return true
+end
+
+function AceAddon:InitializeAddon(addon)
+	if not initialize(addon) then return end
 	for _, module in pairs(addon.modules) do
 		self:InitializeAddon(module)
 	end
 end
+
+-- OnEnable can synchronously enable children, so the parent must already
+-- report as running. Recover interrupted callbacks in lifecycle events only.
+local enabling, stopping = {}, {}
 
 function AceAddon:EnableAddon(addon)
 	if type(addon) == "string" then addon = self.addons[addon] end
@@ -81,37 +93,74 @@ function AceAddon:EnableAddon(addon)
 	end
 	local parent = rawget(addon, "__parent")
 	if parent and not self.statuses[parent.name] then return false end
+	if not addon.__initialized then
+		-- A running parent may explicitly enable a late module immediately
+		-- when there is no initialization callback to run in event context.
+		if not parent or addon.OnInitialize or not avatarReady() then return false end
+		addon.__initialized = true
+	end
+	-- A child may have interrupted this parent's OnDisable. Finish that
+	-- teardown before another OnEnable can take ownership of its resources.
+	if stopping[addon] then
+		stopping[addon] = "restart"
+		return false
+	end
 	self.statuses[addon.name] = true
-	if addon.OnEnable then addon:OnEnable() end
+	if addon.OnEnable then
+		enabling[addon] = true
+		addon:OnEnable()
+		enabling[addon] = nil
+	end
 	for _, module in pairs(addon.modules) do
-		if module.enabledState ~= false then
+		if module.__initialized and module.enabledState ~= false then
 			self:EnableAddon(module)
 		end
 	end
 	return true
 end
 
+-- Mark the whole subtree stopped before any user callback can interrupt it.
+-- Popping from the back calls children before their parent, once per attempt.
+local function stop(addon)
+	if not AceAddon.statuses[addon.name] then return end
+	enabling[addon] = nil
+	AceAddon.statuses[addon.name] = false
+	if addon.OnDisable then
+		tinsert(stopping, addon)
+		stopping[addon] = true
+	end
+	for _, module in pairs(addon.modules) do stop(module) end
+end
+
+local function drainStops(limit)
+	while #stopping > limit do
+		local addon = tremove(stopping)
+		if stopping[addon] == "restart" then tinsert(AceAddon.enablequeue, addon) end
+		stopping[addon] = nil
+		if addon.OnDisable then addon:OnDisable() end
+	end
+end
+
 function AceAddon:DisableAddon(addon)
 	if type(addon) == "string" then addon = self.addons[addon] end
 	if not addon or not self.statuses[addon.name] then return false end
-	self.statuses[addon.name] = false
-	for _, module in pairs(addon.modules) do
-		self:DisableAddon(module)
-	end
-	if addon.OnDisable then addon:OnDisable() end
+	local limit = #stopping
+	stop(addon)
+	drainStops(limit)
 	return true
 end
 
 function AceAddon:_drainEnable()
 	local q = self.enablequeue
 	if #q == 0 or not avatarReady() then return end
-	for i = 1, #q do
-		if q[i] then self:EnableAddon(q[i]) end
-	end
-	for i = #q, 1, -1 do q[i] = nil end
+	while #q > 0 do self:EnableAddon(tremove(q, 1)) end
 end
 
 function AceAddon:_drainInit()
+	-- A failed OnEnable may need OnDisable to save settings. DelayedCall
+	-- does not guarantee event context. Finish interrupted teardowns here.
+	for addon in pairs(enabling) do stop(addon) end
+	drainStops(0)
 	-- Gate on the avatar existing: OnInitialize commonly loads saved vars (config
 	-- ops) and AceDB scope identity needs the avatar. We are always called from an
 	-- EVENT handler (never a frame handler), so config ops / chat are permitted.
@@ -120,8 +169,13 @@ function AceAddon:_drainInit()
 	if not avatarReady() then return end
 	while #q > 0 do
 		local addon = tremove(q, 1)
-		self:InitializeAddon(addon)
-		tinsert(self.enablequeue, addon)
+		-- Every module is queued separately, after its parent. A failed
+		-- child must not remove the parent's pending enable.
+		local parent = rawget(addon, "__parent")
+		if initialize(addon) and (not parent or self.statuses[parent.name]) then
+			-- A parent waiting in the same queue already enables its children.
+			tinsert(self.enablequeue, addon)
+		end
 	end
 	self:_drainEnable()
 end
@@ -133,10 +187,13 @@ end
 -- mid-session, when the avatar already exists and AVATAR_CREATED will not re-fire.
 function AceAddon:_schedule()
 	if self._hooked then return end
+	if not self._avatarHandler then
+		local function go() self:_drainInit() end
+		common.RegisterEventHandler(go, "EVENT_AVATAR_CREATED")
+		self._avatarHandler = go
+	end
+	common.RegisterEventHandler(self._avatarHandler, "EVENT_SECOND_TIMER")
 	self._hooked = true
-	local function go() self:_drainInit() end
-	common.RegisterEventHandler(go, "EVENT_AVATAR_CREATED")
-	common.RegisterEventHandler(go, "EVENT_SECOND_TIMER")
 end
 
 ------------------------------------------------------------------- public: addons
@@ -156,6 +213,8 @@ function AceAddon:NewAddon(objectorname, ...)
 	if self.addons[name] then
 		error(("NewAddon: an addon named %q already exists."):format(name), 2)
 	end
+	validateLibraries(select(i, ...))
+	self:_schedule()
 
 	object = object or {}
 	object.name = name
@@ -176,7 +235,6 @@ function AceAddon:NewAddon(objectorname, ...)
 	self:EmbedLibraries(object, select(i, ...))
 
 	tinsert(self.initializequeue, object)
-	self:_schedule()
 	return object
 end
 
@@ -200,6 +258,8 @@ function Addon:NewModule(name, prototype, ...)
 		return self:NewModule(name, nil, prototype, ...)
 	end
 
+	if self.defaultModuleLibraries then validateLibraries(unpack(self.defaultModuleLibraries)) end
+	validateLibraries(...)
 	local module = AceAddon:NewAddon(("%s_%s"):format(self.name, name))
 	module.__parent = self
 	module.moduleName = name
@@ -276,6 +336,12 @@ end
 
 function Addon:SetDefaultModuleState(state)
 	self.defaultModuleState = state and true or false
+end
+
+-- Modules created before minor 2 lack the link used by the enable gate.
+for _, addon in pairs(AceAddon.addons) do
+	addon.NewModule = Addon.NewModule
+	for _, module in pairs(addon.modules) do module.__parent = addon end
 end
 
 return AceAddon

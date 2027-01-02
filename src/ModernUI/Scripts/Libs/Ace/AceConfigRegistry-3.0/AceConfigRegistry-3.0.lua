@@ -8,7 +8,7 @@
 -- refresh. AceConfigCmd / AceConfigDialog-Allods consume GetOptionsTable.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceConfigRegistry-3.0", 1
+local MAJOR, MINOR = "AceConfigRegistry-3.0", 2
 local AceConfigRegistry = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceConfigRegistry then return end
 
@@ -41,16 +41,19 @@ local function validateVal(v, kind)
 	return t == kind or t == "function"
 end
 
-local function validateGroup(options, path, errlvl)
+local function validateGroup(options, path, errlvl, ancestors)
+	if ancestors[options] then err(path .. ": group cycle.", errlvl) end
+	ancestors[options] = true
 	if type(options.args) ~= "table" then
 		err(("%s: group is missing an 'args' table."):format(path), errlvl)
 	end
 	for k, v in pairs(options.args) do
-		validateKey(k, v, path .. "." .. tostring(k), errlvl)
+		validateKey(v, path .. "." .. tostring(k), errlvl, ancestors)
 	end
+	ancestors[options] = nil
 end
 
-function validateKey(k, opt, path, errlvl)
+function validateKey(opt, path, errlvl, ancestors)
 	if type(opt) ~= "table" then
 		err(("%s: option must be a table."):format(path), errlvl)
 	end
@@ -62,7 +65,7 @@ function validateKey(k, opt, path, errlvl)
 		err(("%s: 'name' must be a string or function."):format(path), errlvl)
 	end
 	if t == "group" then
-		validateGroup(opt, path, errlvl)
+		validateGroup(opt, path, errlvl, ancestors)
 	elseif t == "range" then
 		if opt.min ~= nil and type(opt.min) ~= "number" then err(path .. ": 'min' must be a number.", errlvl) end
 		if opt.max ~= nil and type(opt.max) ~= "number" then err(path .. ": 'max' must be a number.", errlvl) end
@@ -82,8 +85,23 @@ function AceConfigRegistry:ValidateOptionsTable(options, name, errlvl)
 	if options.type ~= "group" then
 		err(name .. ": root node 'type' must be 'group'.", errlvl)
 	end
-	validateGroup(options, name, errlvl)
+	validateKey(options, name, errlvl, {})
 	return true
+end
+
+-- Both front ends must enforce an option's validator before calling set.
+-- A string result is an explanation for the user, not a truthy acceptance.
+function AceConfigRegistry._validateValue(info, ...)
+	local validator = info.validate
+	if not validator then return true end
+	local result
+	if type(validator) == "function" then
+		result = validator(info, ...)
+	elseif type(validator) == "string" and info.handler and type(info.handler[validator]) == "function" then
+		result = info.handler[validator](info.handler, info, ...)
+	end
+	if type(result) == "string" then LibStub("AceCore-3.0").Print("echo", result) end
+	return result == true
 end
 
 ------------------------------------------------------------------------- registration

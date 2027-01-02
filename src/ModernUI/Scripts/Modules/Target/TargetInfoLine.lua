@@ -142,7 +142,7 @@ end
 function Target.OnReactionMuiTargetInfoHover( params )
 	if TestMode.active and TestMode.active.target then return end
 	if not params then return end
-	if not params.active then if ClassBar.HideClassBarTooltip then ClassBar.HideClassBarTooltip() end; return end
+	if not params.active then ClassBar.HideClassBarTooltip( Target.wtTargetInfoLine ); return end
 	local id = UnitEvents.roleUnit.target
 	if not id or not object.IsExist( id ) then return end
 
@@ -185,9 +185,9 @@ function Target.OnReactionMuiTargetInfoHover( params )
 	end
 
 	if ClassBar.ShowClassBarTooltip and #lines > 0 then
-		ClassBar.ShowClassBarTooltip( table.concat( lines, "\n" ), params.x or 0, params.y or 0, values )
+		ClassBar.ShowClassBarTooltip( table.concat( lines, "\n" ), params.x or 0, params.y or 0, values, Target.wtTargetInfoLine )
 	elseif ClassBar.HideClassBarTooltip then
-		ClassBar.HideClassBarTooltip()
+		ClassBar.HideClassBarTooltip( Target.wtTargetInfoLine )
 	end
 end
 

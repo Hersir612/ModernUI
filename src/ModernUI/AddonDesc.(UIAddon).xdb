@@ -52,6 +52,7 @@
 		<Item href="Scripts/Core/State.lua" />
 		<Item href="Scripts/Diagnostics/Perf.lua" />
 		<Item href="Scripts/Shared/Colors.lua" />
+		<Item href="Scripts/Config/ClassPanels.lua" />
 		<Item href="Scripts/Config/Defaults.lua" />
 		<Item href="Scripts/Config/Migrations.lua" />
 		<Item href="Scripts/Config/Database.lua" />
@@ -92,6 +93,8 @@
 		<Item href="Scripts/Modules/ClassBar/Layout.lua" />
 		<Item href="Scripts/Modules/ClassBar/Rows.lua" />
 		<Item href="Scripts/Modules/ClassBar/Barriers.lua" />
+		<Item href="Scripts/Modules/ClassBar/Wounds.lua" />
+		<Item href="Scripts/Modules/ClassBar/WoundTimeline.lua" />
 		<Item href="Scripts/Modules/ClassBar/Tooltip.lua" />
 		<Item href="Scripts/Modules/ClassBar/Controller.lua" />
 		<Item href="Scripts/Modules/ClassBar/BardBuffs.lua" />
@@ -117,11 +120,13 @@
 		<Item href="Scripts/Modules/Minimap/Minimap.lua" />
 		<Item href="Scripts/Modules/UnitMenu/UnitMenu.lua" />
 		<Item href="Scripts/Config/Profiles.lua" />
+		<Item href="Scripts/Config/BuildProfiles.lua" />
 		<Item href="Scripts/Config/Install.lua" />
 		<Item href="Scripts/Config/Options/Controls.lua" />
 		<Item href="Scripts/Config/Options/Actions.lua" />
 		<Item href="Scripts/Diagnostics/Commands.lua" />
 		<Item href="Scripts/Config/Options/Schema.lua" />
+		<Item href="Scripts/Config/Options/ClassPanels.lua" />
 		<Item href="Scripts/Config/Options/Dialog.lua" />
 		<Item href="Scripts/Modules/DataBars/DataBars.lua" />
 		<Item href="Scripts/Modules/DataBars/CustomTexts.lua" />
@@ -137,6 +142,7 @@
 		<Item href="Scripts/Modules/Bags/BagsStock.lua" />
 		<Item href="Scripts/Diagnostics/BagsProbe.lua" />
 		<Item href="Scripts/Diagnostics/TestMode.lua" />
+		<Item href="Scripts/Modules/Stock/ClassPanels.lua" />
 		<Item href="Scripts/Modules/Stock/Stock.lua" />
 		<Item href="Scripts/Diagnostics/Diagnostics.lua" />
 		<Item href="Scripts/Core/Scheduler.lua" />

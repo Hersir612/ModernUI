@@ -6,7 +6,7 @@
 --------------------------------------------------------------------------------
 
 -- luacheck: ignore 432  (embedded Register/Unregister methods intentionally take their own `self`)
-local MAJOR, MINOR = "CallbackHandler-1.0", 3
+local MAJOR, MINOR = "CallbackHandler-1.0", 4
 local CallbackHandler = LibStub:NewLibrary(MAJOR, MINOR)
 if not CallbackHandler then return end
 
@@ -20,27 +20,36 @@ local meta = { __index = function(tbl, key) tbl[key] = {} return tbl[key] end }
 -- target  : the object the Register/Unregister methods are embedded onto
 -- returns : a registry with :Fire(event, ...) and optional OnUsed/OnUnused fields
 function CallbackHandler:New(target, RegisterName, UnregisterName, UnregisterAllName)
+	return self:_Bind({ recurse = 0, events = setmetatable({}, meta) },
+		target, RegisterName, UnregisterName, UnregisterAllName)
+end
+
+-- Rebuild the closures of an existing registry without replacing subscriptions,
+-- pending registrations or references held by an engine dispatcher.
+function CallbackHandler:_Bind(registry, target, RegisterName, UnregisterName, UnregisterAllName)
 	RegisterName = RegisterName or "RegisterCallback"
 	UnregisterName = UnregisterName or "UnregisterCallback"
 	if UnregisterAllName == nil then
 		UnregisterAllName = "UnregisterAllCallbacks"
 	end
 
-	local events = setmetatable({}, meta)
-	local registry = { recurse = 0, events = events }
+	local events = registry.events
 
 	local function flushQueue()
 		local queue = registry.insertQueue
 		if not queue then return end
-		registry.insertQueue = nil
 		for ev, callbacks in pairs(queue) do
-			local handlers = events[ev]
-			local first = not next(handlers)
-			for obj, func in pairs(callbacks) do handlers[obj] = func end
-			if first and next(handlers) and registry.OnUsed then
-				registry.OnUsed(registry, target, ev)
+			queue[ev] = nil
+			if next(callbacks) then
+				local handlers = events[ev]
+				local first = not next(handlers)
+				for obj, func in pairs(callbacks) do handlers[obj] = func end
+				if first and registry.OnUsed then
+					registry.OnUsed(registry, target, ev)
+				end
 			end
 		end
+		registry.insertQueue = nil
 	end
 
 	-- Native errors can bypass Lua cleanup even if no registrations have
@@ -50,6 +59,12 @@ function CallbackHandler:New(target, RegisterName, UnregisterName, UnregisterAll
 		registry.recoveryPending = nil
 		registry.recurse = 0
 		flushQueue()
+	end
+
+	if registry.recurse > 0 and not registry.recoveryPending then
+		-- Legacy registries had no failsafe for an interrupted traversal.
+		common.DelayedCall(1, recoverQueue)
+		registry.recoveryPending = true
 	end
 
 	function registry:Fire(eventname, ...)
@@ -115,7 +130,7 @@ function CallbackHandler:New(target, RegisterName, UnregisterName, UnregisterAll
 			end
 		end
 
-		if events[eventname][self] or registry.recurse < 1 then
+		if registry.recurse < 1 or (not first and events[eventname][self]) then
 			events[eventname][self] = regfunc
 			if registry.OnUsed and first then
 				registry.OnUsed(registry, target, eventname)
@@ -126,20 +141,24 @@ function CallbackHandler:New(target, RegisterName, UnregisterName, UnregisterAll
 		end
 	end
 
+	local function remove(handlers, owner, eventname)
+		if not handlers or not handlers[owner] then return end
+		handlers[owner] = nil
+		if not next(handlers) then
+			events[eventname] = nil
+			if registry.OnUnused then registry.OnUnused(registry, target, eventname) end
+		end
+	end
+
 	-- target:UnregisterCallback("eventname") -------------------------------------
 	target[UnregisterName] = function(self, eventname)
-		if not self or self == target then
+		if not self then
 			error("Usage: " .. UnregisterName .. "(eventname): bad 'self'.", 2)
 		end
 		if type(eventname) ~= "string" then
 			error("Usage: " .. UnregisterName .. "(eventname): 'eventname' - string expected.", 2)
 		end
-		if rawget(events, eventname) and events[eventname][self] then
-			events[eventname][self] = nil
-			if registry.OnUnused and not next(events[eventname]) then
-				registry.OnUnused(registry, target, eventname)
-			end
-		end
+		remove(rawget(events, eventname), self, eventname)
 		if registry.insertQueue and rawget(registry.insertQueue, eventname)
 		   and registry.insertQueue[eventname][self] then
 			registry.insertQueue[eventname][self] = nil
@@ -161,12 +180,7 @@ function CallbackHandler:New(target, RegisterName, UnregisterName, UnregisterAll
 					end
 				end
 				for eventname, callbacks in pairs(events) do
-					if callbacks[self] then
-						callbacks[self] = nil
-						if registry.OnUnused and not next(callbacks) then
-							registry.OnUnused(registry, target, eventname)
-						end
-					end
+					remove(callbacks, self, eventname)
 				end
 			end
 		end

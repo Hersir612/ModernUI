@@ -9,7 +9,7 @@
 -- hard error.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceLocale-3.0", 1
+local MAJOR, MINOR = "AceLocale-3.0", 2
 local AceLocale = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceLocale then return end
 
@@ -45,6 +45,8 @@ function AceLocale:NewLocale(application, locale, isDefault, silent)
 	return setmetatable({}, {
 		__index = function(_, k) return store[k] end,
 		__newindex = function(_, k, v)
+			-- A fallback loaded after the active locale fills only missing keys.
+			if locale ~= gameLocale and rawget(store, k) ~= nil then return end
 			if v == true then v = k end
 			rawset(store, k, v)
 		end,

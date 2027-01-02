@@ -87,6 +87,8 @@ function Config.ProfileActivate( name )
 	if not Config.muiData then return false end
 	if Config.muiData:GetCurrentProfile() ~= name then
 		Config.muiData:SetProfile( name )
+	else
+		Config.BuildProfiles.Manual()
 	end
 	stamp( name )
 	Config.SaveSettings( true )

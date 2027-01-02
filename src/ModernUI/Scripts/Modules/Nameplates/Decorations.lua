@@ -55,8 +55,12 @@ function V.box( h, key, color, x, y, w, height, tex, layer )
 	return t.w
 end
 
-function V.font( w, size, align )
-	local fmt = "<body alignx='" .. align .. "' shadow='1' fontsize='" .. size .. "'><rs class='color'><r name='text'/></rs></body>"
+function V.font( w, size, align, nameLine )
+	local tags = "<rs class='color'><r name='text'/></rs>"
+	if nameLine then
+		tags = tags .. "<rs class='levelColor'><r name='level'/></rs><rs class='color'><r name='mark'/></rs>"
+	end
+	local fmt = "<body alignx='" .. align .. "' shadow='1' fontsize='" .. size .. "'>" .. tags .. "</body>"
 	w:SetFormat( userMods.ToWString( fmt ) )
 end
 
@@ -127,6 +131,25 @@ function V.releaseName( h )
 	h.nameText = nil
 end
 
+-- The detail row can use both outer margins above the badges. Anchor it to
+-- the actual name column, including the HP reservation and text padding.
+function V.detail( h )
+	if not h.detailText or h.markOnly then hide( h, "Detail" ); return end
+	local align = h.nameAlign or h.labelAlign
+	local inset = h.backdrop and 3 or 0
+	local left, right = 2, NP.NpBoxWidth( h.fullW ) - 2
+	if align == "left" then
+		left = h.pad + inset
+	elseif align == "right" then
+		right = h.pad + h.labelBase - inset
+	else
+		right = 2*h.pad + h.labelBase - left
+	end
+	local y = h.nameY - NP.rules.detailHeight + math.min( 0, Config.profile.npNameOffset )
+	V.label( h, "Detail", h.detailText, left, y, right-left, 12, align,
+		h.questDetail and "ColorWarmYellow" or nil )
+end
+
 -- NpName stretches between two insets. Keep the wide field for the
 -- previous-frame read, then move its center only for short aligned names.
 local function drawName( h, measured )
@@ -146,7 +169,10 @@ local function drawName( h, measured )
 			inset = math.min( inset, math.floor( (width-measured)/2 ) - 3 )
 		end
 	end
-	h.nameAlign = align
+	if h.nameAlign ~= align then
+		h.nameAlign = align
+		if h.detailText then V.detail( h ) end
+	end
 	local low, high = x+inset, NP.NpBoxWidth( h.fullW )-x-width+inset
 	if h.nameLow ~= low or h.nameHigh ~= high or h.nameTop ~= h.labelY or h.nameSize ~= h.labelHeight then
 		h.nameLow, h.nameHigh, h.nameTop, h.nameSize = low, high, h.labelY, h.labelHeight
@@ -322,6 +348,12 @@ function V.mark( h, mode )
 	local c = target and s.colors.npTargetBorder or s.colors.npHoverBorder
 	local tint = (target and s.npTargetWash) or (hover and s.npHoverWash) or (target and h.nameOnlyOn)
 	V.box( h, "Wash", tint and { r=c.r, g=c.g, b=c.b, a=0.26 }, x, y, w, bh )
+	local sides = style == "both" or style == "sides"
+	local nameArrows = h.nameOnlyOn and target and sides or nil
+	if h.nameArrows ~= nameArrows then
+		h.nameArrows = nameArrows
+		NP.nameRoom( h )
+	end
 	if not target or style == "off" then V.clear( h, "Arrow" ); return end
 	local gap = s.npArrowGap + s.npArrowSize
 	if s.npArrowClass and E.UnitEvents.roleUnit.player then
@@ -329,7 +361,9 @@ function V.mark( h, mode )
 		c = cls and s.classColors[ cls.className ] or c
 	end
 	if style == "both" or style == "top" then arrow( h, "T", c, x+w/2, 2, 0, 1 ) end
-	if style == "both" or style == "sides" then
+	if sides then
+		-- Six rounded steps can be wider than the requested arrow size.
+		if nameArrows then gap = s.npArrowGap + 6*math.ceil( s.npArrowSize/6 ) end
 		arrow( h, "L", c, x-gap, y+bh/2, 1, 0 )
 		arrow( h, "R", c, x+w+gap, y+bh/2, -1, 0 )
 	end

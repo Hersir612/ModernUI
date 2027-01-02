@@ -27,9 +27,7 @@ local function npFactory( id )
 		NP.ops.destroy( h )
 		return nil
 	end
-	local deadline = NP.returningCasters[ id ]
-	NP.returningCasters[ id ] = nil
-	local returning = deadline and common.GetAbsTimeMs() <= deadline
+	local returning = NP.TakeCastReturn( id )
 	local s = E.Config.profile
 	if h.detailText or s.npClassResources or s.npClassBadge or s.npQualityBadge or s.npDistance then
 		NP.rules.details( rec )

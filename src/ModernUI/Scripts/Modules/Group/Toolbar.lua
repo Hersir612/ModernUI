@@ -27,8 +27,8 @@ end
 
 function Group.ClearTooltip( widget )
 	if Group.tooltipOwner and (not widget or widget == Group.tooltipOwner) then
+		E.ClassBar.HideClassBarTooltip( Group.tooltipOwner )
 		Group.tooltipOwner = nil
-		E.ClassBar.HideClassBarTooltip()
 	end
 end
 
@@ -100,7 +100,7 @@ end
 
 local function toolTip( params, label )
 	Group.tooltipOwner = params.widget
-	E.ClassBar.ShowClassBarTooltip( label, params.x or 0, params.y or 0 )
+	E.ClassBar.ShowClassBarTooltip( label, params.x or 0, params.y or 0, nil, params.widget )
 end
 
 function Group.OnReactionMuiGroupToolHover( params )

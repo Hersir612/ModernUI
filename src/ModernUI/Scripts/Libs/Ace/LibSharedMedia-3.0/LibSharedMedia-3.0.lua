@@ -10,7 +10,7 @@
 -- texture refs, sound-group names) — the registry is value-agnostic.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "LibSharedMedia-3.0", 1
+local MAJOR, MINOR = "LibSharedMedia-3.0", 2
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
 
@@ -36,7 +36,7 @@ lib.OverrideMedia = lib.OverrideMedia or {}   -- mediatype -> forced key (or fal
 
 ----------------------------------------------------------------------- registration
 function lib:Register(mediatype, key, data)
-	if type(mediatype) ~= "string" or type(key) ~= "string" then return false end
+	if type(mediatype) ~= "string" or type(key) ~= "string" or data == nil then return false end
 	mediatype = tlower(mediatype)
 
 	local mtt = self.MediaTable[mediatype]
@@ -61,10 +61,10 @@ function lib:Fetch(mediatype, key, noDefault)
 	local mtt = self.MediaTable[mediatype]
 	if not mtt then return nil end
 	local override = self.OverrideMedia[mediatype]
-	local result = (override and mtt[override]) or mtt[key]
+	local result = mtt[override or key]
 	if result == nil and not noDefault then
 		local def = self.DefaultMedia[mediatype]
-		result = def and mtt[def] or nil
+		result = def and mtt[def]
 	end
 	return result
 end

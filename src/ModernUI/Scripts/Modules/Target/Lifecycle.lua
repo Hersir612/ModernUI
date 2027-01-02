@@ -50,10 +50,32 @@ function Target:Bind()
 	UnitEvents.MonitorHealth( "target", Target.RefreshTargetHealth )
 	UnitEvents.MonitorHealth( "pet",    Target.RefreshPetHealth    )
 	UnitEvents.MonitorHealth( "tot",    Target.RefreshToTHealth    )
+	UnitEvents.MonitorAura( "target", function() Target.RefreshTarget( nil, true ) end )
+	UnitEvents.MonitorAura( "tot", function() Target.RefreshToT( nil, true ) end )
+end
+
+-- A morph or replacement can keep the same resolved id. In that case
+-- oUF has no role change to report before the next aura-only repaint.
+local function refreshIdentity( id )
+	if not id or E.Visibility.uiHidden then return end
+	if id == UnitEvents.roleUnit.target then Target.RefreshTarget() end
+	if id == UnitEvents.roleUnit.tot then Target.RefreshToT() end
 end
 
 function Target:Register()
 	self:RegisterMessage( "MUI_GEAR_UPDATED", "GearUpdated" )
+	self:Listen( "EVENT_OBJECT_NAME_CHANGED", function( _, params )
+		if params then refreshIdentity( params.id ) end
+	end )
+	self:Listen( "EVENT_UNITS_CHANGED", function( _, params )
+		local spawned = params and params.spawned
+		local target, tot = UnitEvents.roleUnit.target, UnitEvents.roleUnit.tot
+		if not spawned or not (target or tot) then return end
+		for i = 1, #spawned do
+			local id = spawned[ i ]
+			if id == target or id == tot then refreshIdentity( id ) end
+		end
+	end )
 	self:Listen( "EVENT_AVATAR_TARGET_TARGET_CHANGED", function()
 		-- Re-resolve immediately through oUF, retaining its poll as a fallback.
 		local frame = UnitEvents.RoleFrame( "tot" )

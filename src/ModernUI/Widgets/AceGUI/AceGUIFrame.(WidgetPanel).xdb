@@ -7,6 +7,7 @@
 		<Item href="AceGUIFrameTitle.(WidgetTextView).xdb" />
 		<Item href="AceGUIFrameDivider.(WidgetPanel).xdb" />
 		<Item href="AceGUIStatus.(WidgetTextView).xdb" />
+		<Item href="AceGUIFrameMinimize.(WidgetButton).xdb" />
 		<Item href="AceGUIFrameClose.(WidgetButton).xdb" />
 		<Item href="AceGUISizeGrip.(WidgetPanel).xdb" />
 	</Children>

@@ -28,17 +28,21 @@ end
 function E:AvatarSetup()
 	if self.stopped then return end
 	local start = E.Diagnostics.StartupTime()
-	E.Config.BindCharacter()
+	self.ClassBar._classCache = nil
+	if self.ClassBar.AvatarClassName then self.ClassBar.AvatarClassName() end
+	local id = E.Config.BindCharacter()
+	if not id then self.entered = false; return end
 	self.entered = true
 	if E.TestMode.active then E.TestMode.MuiTestStop( true ) end
 	self.AuraBars:Setup()
-	self.Player:Setup( avatar.GetId() )
+	self.Player:Setup( id )
 	self.Target:Setup()
 	self.Group:Setup()
 	local frames = E.Diagnostics.StartupTime()
 	self.Minimap:Setup()
-	E.Stock.EnforceStockPlates()
 	self.ClassBar:Setup()
+	self.waitingForClass = not self.ClassBar._classCache and self.ClassBar.AvatarClassName ~= nil
+	E.Stock.ApplyStockPlates()
 	if E.ClassBar.InitBardBuffs then E.ClassBar.InitBardBuffs() end
 	self.DataBars:Setup()
 	self.Interface:Setup()

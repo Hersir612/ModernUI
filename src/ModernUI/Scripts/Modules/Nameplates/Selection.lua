@@ -192,9 +192,16 @@ function NP.NpCollectCandidates()
 			-- Rebuild the static name, style and attachment on a type change.
 			local rec = NP.npRoster:Get( id )
 			if rec and rec.utype ~= utype then
-				Cast.ForgetMobCast( id )
+				-- Discard stale ownership, but keep a new action received
+				-- after the relation event and before this deferred pass.
+				local entry = Cast.mobCasts[ id ]
+				if not entry or rec.castBeforeRelation == nil or rec.castBeforeRelation == entry then
+					Cast.ForgetMobCast( id )
+				end
 				NP.npRoster:Remove( id )
 				NP.npMarkCache[ id ] = nil
+			elseif rec and rec.castBeforeRelation ~= nil then
+				rec.castBeforeRelation = nil
 			end
 			count = count + 1
 			local item = cands[ count ] or {}

@@ -3,16 +3,36 @@
 local Bars = E.Bars
 local ClassBar = E.ClassBar
 local TestMode = E.TestMode
+local _activePipVar
 
 local function tooltipTextFor( varName )
 	local key = ClassBar.TOOLTIP_TEXT_KEY[ varName ]
 	return key and L and L[ key ] or nil
 end
 
-function ClassBar.HideClassBarTooltip()
+-- A global reset (interface hidden or preview started) has no owner.
+function ClassBar.HideClassBarTooltip( owner )
+	if owner and ClassBar.tooltipOwner ~= owner then return end
+	_activePipVar = nil
+	ClassBar.tooltipOwner = nil
 	if ClassBar.wtClassBarTooltip and ClassBar.wtClassBarTooltip.IsValid and ClassBar.wtClassBarTooltip:IsValid() then
 		ClassBar.wtClassBarTooltip:Show(false)
 	end
+end
+
+-- A new hover can reuse the widget before the previous caller receives leave.
+local function placeTooltip( x, y, tw, th, owner )
+	local p = ClassBar.wtClassBarTooltip:GetPlacementPlain()
+	if type( p ) ~= "table" then return end
+	local nx, ny = Bars.ClampTooltipOnScreen( x, y, tw, th )
+	p.posX, p.highPosX = nx, nx
+	p.posY, p.highPosY = ny, ny
+	p.sizeX, p.sizeY = tw, th
+	ClassBar.wtClassBarTooltip:SetPlacementPlain(p)
+	if owner ~= ClassBar then _activePipVar = nil end
+	ClassBar.tooltipOwner = owner
+	ClassBar.wtClassBarTooltip:Show(true)
+	return true
 end
 
 -- Allods' WidgetTextView HTML-parses the format file but treats <r/>
@@ -56,7 +76,7 @@ end
 
 -- `values` is optional: { [line] = { text, class } } puts a coloured value
 -- after the text of that line (class — a Color* selector or a quality style).
-function ClassBar.ShowClassBarTooltip( text, x, y, values )
+function ClassBar.ShowClassBarTooltip( text, x, y, values, owner )
 	if not ClassBar.wtClassBarTooltip or not ClassBar.wtClassBarTooltipText then return end
 	if Bars.ShouldShowTooltip and not Bars.ShouldShowTooltip() then return end
 	setMultilineSlots( ClassBar.wtClassBarTooltipText, text )
@@ -87,15 +107,7 @@ function ClassBar.ShowClassBarTooltip( text, x, y, values )
 	local tw = math.max( 200, math.min( 520, textW + 44 ) )
 	local th = math.max(  50, math.min( 320, lineCount * lineH + 32 ) )
 
-	local p = ClassBar.wtClassBarTooltip:GetPlacementPlain()
-	if type( p ) ~= "table" then return end
-	local nx, ny = Bars.ClampTooltipOnScreen( x, y, tw, th )
-	p.posX, p.highPosX = nx, nx
-	p.posY, p.highPosY = ny, ny
-	p.sizeX = tw
-	p.sizeY = th
-	ClassBar.wtClassBarTooltip:SetPlacementPlain(p)
-	ClassBar.wtClassBarTooltip:Show(true)
+	placeTooltip( x, y, tw, th, owner )
 end
 
 -- Generic tooltip with a coloured value on the title line + a plain
@@ -104,7 +116,7 @@ end
 -- <rs class="color"> (tinted via SetClassVal), L2..L8 = description lines.
 -- `cssColor` is a named class from AllDefinedStyles (ColorRed / ColorGreen
 -- / ColorWarmYellow / …). Used by PvpFlag for the war-flag hover.
-function ClassBar.ShowStatusTooltip( label, value, cssColor, descText, x, y )
+function ClassBar.ShowStatusTooltip( label, value, cssColor, descText, x, y, owner )
 	if not ClassBar.wtClassBarTooltip or not ClassBar.wtClassBarTooltipText then return end
 	if Bars.ShouldShowTooltip and not Bars.ShouldShowTooltip() then return end
 	ClassBar.wtClassBarTooltipText:SetVal("L1", userMods.ToWString( label or "" ))
@@ -123,14 +135,7 @@ function ClassBar.ShowStatusTooltip( label, value, cssColor, descText, x, y )
 	local textW, lineCount, lineH = Bars.EstimateTextBlock( probe, 13 )
 	local tw = math.max( 200, math.min( 520, textW + 44 ) )
 	local th = math.max(  50, math.min( 320, lineCount * lineH + 32 ) )
-	local p = ClassBar.wtClassBarTooltip:GetPlacementPlain()
-	if type( p ) ~= "table" then return end
-	local nx, ny = Bars.ClampTooltipOnScreen( x, y, tw, th )
-	p.posX, p.highPosX = nx, nx
-	p.posY, p.highPosY = ny, ny
-	p.sizeX, p.sizeY   = tw, th
-	ClassBar.wtClassBarTooltip:SetPlacementPlain(p)
-	ClassBar.wtClassBarTooltip:Show(true)
+	return placeTooltip( x, y, tw, th, owner )
 end
 
 -- Compact one-liner tooltip used for resources without a preset
@@ -143,14 +148,13 @@ end
 local function showSimpleTooltipForVar( varName, info, x, y )
 	if not ClassBar.wtClassBarTooltip or not ClassBar.wtClassBarTooltipText then return end
 	if Bars.ShouldShowTooltip and not Bars.ShouldShowTooltip() then return end
-	if type( info ) ~= "table" or not info.name then return end
-	local nameStr = (userMods.FromWString and userMods.FromWString( info.name )) or ""
+	local nameStr = info.name and userMods.FromWString( info.name ) or L[ "RESOURCE_" .. varName ]
 	if nameStr == "" then return end
 	local val  = info.value or 0
 	local maxV = info.maxValue
 	local label = nameStr .. ": "
 	local value
-	if maxV and maxV > 0 and ClassBar.RenderKind( varName ) == "bar" then
+	if maxV and maxV > 0 and ClassBar.RenderKind( varName, maxV ) == "bar" then
 		value = string.format( "%d / %d", val, maxV )
 	else
 		value = tostring( val )
@@ -168,15 +172,7 @@ local function showSimpleTooltipForVar( varName, info, x, y )
 	-- Fixed compact size for the single-line case (room for ≈18 Cyrillic
 	-- chars plus the value tail at 13px font). 56h leaves a descender pad
 	-- below the line so glyphs like "у/р/щ" aren't clipped.
-	local tw, th = 220, 56
-	local p = ClassBar.wtClassBarTooltip:GetPlacementPlain()
-	if type( p ) ~= "table" then return end
-	local nx, ny = Bars.ClampTooltipOnScreen( x, y, tw, th )
-	p.posX, p.highPosX = nx, nx
-	p.posY, p.highPosY = ny, ny
-	p.sizeX, p.sizeY   = tw, th
-	ClassBar.wtClassBarTooltip:SetPlacementPlain(p)
-	ClassBar.wtClassBarTooltip:Show(true)
+	placeTooltip( x, y, 220, 56, ClassBar )
 end
 
 -- Per-class chrome fallback: first variable with a richer multiline
@@ -187,11 +183,11 @@ local function showChromeFallback( x, y )
 	for _, varName in ipairs( vars ) do
 		local txt = tooltipTextFor( varName )
 		if txt then
-			ClassBar.ShowClassBarTooltip( txt, x or 0, y or 0 )
+			ClassBar.ShowClassBarTooltip( txt, x or 0, y or 0, nil, ClassBar )
 			return
 		end
 	end
-	ClassBar.HideClassBarTooltip()
+	ClassBar.HideClassBarTooltip( ClassBar )
 end
 
 -- Pip-level hover handler. Pips inherit forceReactionOnPointing from
@@ -204,7 +200,13 @@ end
 -- The parsed varName drives a richer TOOLTIP_TEXT_KEY tooltip when one is
 -- configured (stress, demon rage, …), otherwise a compact "<name>: <val>"
 -- line built from info.name.
-local _activePipVar = nil
+
+-- Destroying the hovered row may not generate a leave reaction.
+function ClassBar.ClearClassBarHover( varName )
+	if _activePipVar ~= varName then return end
+	_activePipVar = nil
+	ClassBar.HideClassBarTooltip( ClassBar )
+end
 
 local function parsePipSender( sender )
 	if type( sender ) ~= "string" then return nil end
@@ -217,6 +219,9 @@ function ClassBar.OnReactionMuiClassBarPipHover( params )
 	if TestMode.active and TestMode.active.class then return end
 	if not params then return end
 	if not params.active then
+		if not _activePipVar then return end
+		local left = parsePipSender( params.sender )
+		if left and left ~= _activePipVar then return end
 		-- Cursor left this pip. If it's still inside the bar (bar's own
 		-- leave hasn't fired), fall back to the chrome tooltip; the bar
 		-- leave handler will hide regardless when the cursor exits the
@@ -230,11 +235,11 @@ function ClassBar.OnReactionMuiClassBarPipHover( params )
 	_activePipVar = varName
 	local key = ClassBar.TOOLTIP_TEXT_KEY[ varName ]
 	if key and L and L[ key ] then
-		ClassBar.ShowClassBarTooltip( L[ key ], params.x or 0, params.y or 0 )
+		ClassBar.ShowClassBarTooltip( L[ key ], params.x or 0, params.y or 0, nil, ClassBar )
 		return
 	end
-	local info = ClassBar.ReadResource( varName )
-	if type( info ) == "table" and info.name then
+	local info = ClassBar.resources[ varName ]
+	if info and info.value then
 		showSimpleTooltipForVar( varName, info, params.x or 0, params.y or 0 )
 	else
 		showChromeFallback( params.x or 0, params.y or 0 )
@@ -249,7 +254,7 @@ function ClassBar.OnReactionMuiClassBarHover( params )
 	if not params then return end
 	if not params.active then
 		_activePipVar = nil
-		ClassBar.HideClassBarTooltip()
+		ClassBar.HideClassBarTooltip( ClassBar )
 		return
 	end
 	if _activePipVar then return end
@@ -257,13 +262,11 @@ function ClassBar.OnReactionMuiClassBarHover( params )
 end
 
 function ClassBar.BindClassBarTooltip()
+	_activePipVar = nil
+	ClassBar.tooltipOwner = nil
 	ClassBar.wtClassBarTooltip = mainForm and mainForm:GetChildChecked( "ClassBarTooltip", false )
 	if not ClassBar.wtClassBarTooltip then return end
 	ClassBar.wtClassBarTooltipText = ClassBar.wtClassBarTooltip:GetChildChecked( "ClassBarTooltipText", false )
 	ClassBar.wtClassBarTooltip:SetBackgroundColor({ r = 0.05, g = 0.05, b = 0.05, a = 0.92 })
 	ClassBar.wtClassBarTooltip:Show(false)
 end
-
--- Background colour to match unit frames (settings.colors.groupBg, same as
--- PlayerGroup / TargetGroup chrome). Falls back to a near-identical
--- semi-transparent black if settings haven't loaded yet.

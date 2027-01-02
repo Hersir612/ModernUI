@@ -13,7 +13,8 @@ local _chat = {}
 local _delayed = {}          -- ref -> { at, fn, args, argn }  (common.DelayedCall)
 local _delayedRef = 0
 local _pe = { on = {}, en = {}, dis = {} }
-local _stockLoaded = {}
+ADDON_STATE_LOADED, ADDON_STATE_NOT_LOADED = 3, 1
+local _stockLoaded = { Raid = true, Minimap = true, ContextOvertip = true, Castbar = true, Buffs = true, TargetSelection = true, Plates = true }
 local function pekey(e, id) return tostring(e) .. "|" .. tostring(id) end
 
 function Global(name, value) _G[name] = value end
@@ -25,8 +26,15 @@ common = {
 	GetLocalization = function() return "rus" end,
 	GetAbsTimeMs = function() return _absms end,
 	GetAddonMainForm = function() return nil end,
-	StateLoadManagedAddon = function(name) _stockLoaded[name] = true end,
-	StateUnloadManagedAddon = function(name) _stockLoaded[name] = false end,
+	GetStateManagedAddons = function()
+		local list = {}
+		for name, loaded in pairs(_stockLoaded) do
+			list[#list+1] = {name=name, state=loaded and ADDON_STATE_LOADED or ADDON_STATE_NOT_LOADED}
+		end
+		return list
+	end,
+	StateLoadManagedAddon = function(name) assert(not _stockLoaded[name]); _stockLoaded[name] = true end,
+	StateUnloadManagedAddon = function(name) assert(_stockLoaded[name]); _stockLoaded[name] = false end,
 	RegisterReactionHandler = function(fn, name) _reactions[name] = fn end,
 	UnRegisterReactionHandler = function(fn, name) if _reactions[name] == fn then _reactions[name] = nil end end,
 	RegisterEventHandler = function(fn, ev) _events[ev] = _events[ev] or {}; table.insert(_events[ev], fn) end,
@@ -77,14 +85,17 @@ function apitype(v) if type(v) == "table" and v.ws ~= nil then return "WString" 
 __targetId = nil -- mutable engine-state knobs for the oUF bridge tests
 __petId = nil
 __totId = nil
-avatar = { GetId = function() return 42 end, IsExist = function() return true end,
-	GetTarget = function() return __targetId end }
+avatar = { GetVariableInfo = function() end, GetWarriorDamagePoolInfo = function() end,
+	GetId = function() return 42 end, IsExist = function() return true end,
+	GetShardLevelCap = function() return 1 end, GetTarget = function() return __targetId end,
+	GetActiveBuild = function() return 0 end, GetBuildsUnlockedCount = function() return 2 end }
 object = { GetName = function() return { ws = "Tester" } end, IsExist = function(id) return id ~= nil end,
 	IsDead = function() return false end, GetHealthInfo = function() return { value = 100, limit = 100 } end,
 	IsPlayer = function() return true end,             -- replaces deprecated unit.IsPlayer
 	IsUnit = function() return true end, IsPet = function() return false end,
 	GetBuffProducer = function() return nil end }      -- caster fallback when BuffInfo.casterId is nil
-unit = { GetClass = function() return { className = "MAGE", manaType = 1 } end,
+unit = { GetPlayerShardName = function() return { ws = "Realm" } end,
+	GetClass = function() return { className = "MAGE", manaType = 1 } end,
 	GetActivePet = function() return __petId end, GetTarget = function() return __totId end }
 group = { GetMembers = function() return nil end, IsExist = function() return false end }
 raid = { IsExist = function() return false end, GetMembers = function() return nil end }
@@ -184,18 +195,22 @@ load(BASE .. "Modules/Bags/Bags.lua")       -- the bag window controller; widget
 load(BASE .. "Modules/Bags/Sorting.lua")
 load(BASE .. "Modules/Bags/BagsStock.lua")  -- the stock bag window in our shape; the stock tree is faked in the test
 load(BASE .. "Modules/Minimap/MinimapStock.lua") -- the stock minimap in our shape; the stock tree is faked in the test
+load(BASE .. "Config/ClassPanels.lua")
 load(BASE .. "Config/Defaults.lua")
 load(BASE .. "Config/Migrations.lua")
 load(BASE .. "Config/Database.lua")
 load(BASE .. "Config/Profiles.lua")
+load(BASE .. "Config/BuildProfiles.lua")
 load(BASE .. "Config/Import.lua")
 load(BASE .. "Config/ProfileShare.lua")
 load(BASE .. "Config/Options/Controls.lua")
 load(BASE .. "Config/Options/Actions.lua")
 load(BASE .. "Diagnostics/Commands.lua")
 load(BASE .. "Config/Options/Schema.lua")
+load(BASE .. "Config/Options/ClassPanels.lua")
 load(BASE .. "Config/Options/Dialog.lua") -- registers /mui through AceConsole at file scope
 local applyConfiguredRefresh = E.Config.ApplyAllRefresh
+load(BASE .. "Modules/Stock/ClassPanels.lua")
 load(BASE .. "Modules/Stock/Stock.lua")
 load(BASE .. "Diagnostics/Diagnostics.lua")
 load(BASE .. "Core/Scheduler.lua")
@@ -207,6 +222,7 @@ load(BASE .. "Modules/Interface/Lifecycle.lua")
 load(BASE .. "Modules/Group/Group.lua")
 load(BASE .. "Modules/Minimap/Lifecycle.lua")
 load(BASE .. "Modules/DataBars/Lifecycle.lua")
+load(BASE .. "Modules/ClassBar/Resources.lua")
 load(BASE .. "Modules/ClassBar/Lifecycle.lua")
 load(BASE .. "Modules/Nameplates/Lifecycle.lua")
 load(BASE .. "Modules/Inspect/Lifecycle.lua")
@@ -242,6 +258,9 @@ E.Minimap.RefreshMinimap      = function() end
 E.Stock.EnforceStockPlates  = function() end
 E.Cast.CastIconRebuild     = function() end
 E.Fixators.Setup    = function() end
+E.Fixators.IsEditing = function() return false end
+E.Config.IsInstallWizardOpen = function() return false end
+E.Config.IsAuraListEditorOpen = function() return false end
 
 --------------------------------------------------------------- assertions
 local inject = dofile("tests/fixtures/modules.lua")
@@ -254,9 +273,11 @@ end
 local function delayRef() return _delayedRef end
 
 assert(loadfile("tests/unit/core.lua"))(ok)
+assert(loadfile("tests/unit/scheduler.lua"))(ok, BASE)
 assert(loadfile("tests/integration/events.lua"))(ok)
 assert(loadfile("tests/integration/profiles.lua"))(ok, _stockLoaded)
 assert(loadfile("tests/integration/lifecycle.lua"))(ok)
+assert(loadfile("tests/integration/build_profiles.lua"))(ok)
 assert(loadfile("tests/integration/options.lua"))(ok, delayRef, applyConfiguredRefresh)
 assert(loadfile("tests/unit/formatting.lua"))(ok)
 assert(loadfile("tests/integration/nameplates.lua"))(ok)
@@ -264,6 +285,7 @@ assert(loadfile("tests/integration/settings.lua"))(ok, BASE, load, doubles)
 assert(loadfile("tests/integration/unit_events.lua"))(ok)
 assert(loadfile("tests/integration/minimap.lua"))(ok, BASE, load, doubles)
 assert(loadfile("tests/integration/unit_frames.lua"))(ok, BASE, load, doubles)
+assert(loadfile("tests/unit/aura_rows.lua"))(ok, BASE)
 assert(loadfile("tests/integration/portrait.lua"))(ok, BASE, load)
 assert(loadfile("tests/integration/inspect.lua"))(ok, BASE, load)
 assert(loadfile("tests/integration/windows.lua"))(ok, BASE, load, doubles)

@@ -9,19 +9,23 @@ local function optCommit( e )
 end
 
 local function optNode( ACH, e, order )
+	local function storage()
+		if e.tracker then return Config.profile.classPanels.BARD.tracker end
+		return Config.profile
+	end
 	local name = Config.L( e.label ) .. (e.suffix or "")
 	if e.buttonLabel then name = Config.L( e.label ) .. " (" .. Config.L( e.buttonLabel ) .. e.suffix .. ")" end
 	if e.kind == "toggle" then
 		-- Keep the stored stock preference compatible with existing profiles.
 		if e.inverted then
 			return ACH:Toggle( name, nil, order, nil, nil, "full",
-				function() return not Config.profile[ e.key ] end,
-				function( _, v ) Config.profile[ e.key ] = not v; optCommit( e ) end )
+				function() return not storage()[ e.key ] end,
+				function( _, v ) storage()[ e.key ] = not v; optCommit( e ) end )
 		end
 		-- no width: ACD's default 170px unit, so toggles pack 2-3 per flow row
 		return ACH:Toggle( name, nil, order, nil, nil, nil,
-			function() return Config.profile[ e.key ] and true or false end,
-			function( _, v ) Config.profile[ e.key ] = v and true or false; optCommit( e ) end )
+			function() return storage()[ e.key ] and true or false end,
+			function( _, v ) storage()[ e.key ] = v and true or false; optCommit( e ) end )
 	elseif e.kind == "stepper" then
 		local isAlpha = Config.ALPHA_PERCENT_KEYS[ e.key ]
 		local step = e.step or 1
@@ -31,21 +35,21 @@ local function optNode( ACH, e, order )
 		return ACH:Range( name, nil, order,
 			{ min = e.min, max = e.max, step = step, isPercent = isAlpha }, nil,
 			function()
-				if isAlpha then return math.floor( ((Config.profile[ e.key ] or 1) * 100) + 0.5 ) end
-				return Config.profile[ e.key ] or e.min
+				if isAlpha then return math.floor( ((storage()[ e.key ] or 1) * 100) + 0.5 ) end
+				return storage()[ e.key ] or e.min
 			end,
 			function( _, v )
 				local q = math.floor( (v - e.min) / step + 0.5 ) * step + e.min
 				if q < e.min then q = e.min elseif q > e.max then q = e.max end
-				if isAlpha then Config.profile[ e.key ] = q / 100 else Config.profile[ e.key ] = q end
+				if isAlpha then storage()[ e.key ] = q / 100 else storage()[ e.key ] = q end
 				optCommit( e )
 			end )
 	elseif e.kind == "dropdown" then
 		local values = {}
 		for _, o in ipairs( e.options or {} ) do values[ o.value ] = Config.L( o.label ) end
 		return ACH:Select( name, nil, order, values, nil, nil,
-			function() return Config.profile[ e.key ] or e.default end,
-			function( _, v ) Config.profile[ e.key ] = v; optCommit( e ) end )
+			function() return storage()[ e.key ] or e.default end,
+			function( _, v ) storage()[ e.key ] = v; optCommit( e ) end )
 	elseif e.kind == "color" then
 		return ACH:Color( name, nil, order, false, nil,
 			function()
@@ -61,8 +65,8 @@ local function optNode( ACH, e, order )
 			end )
 	elseif e.kind == "input" then
 		return ACH:Input( name, nil, order, nil, "full",
-			function() return tostring( Config.profile[ e.key ] or "" ) end,
-			function( _, v ) Config.profile[ e.key ] = v; optCommit( e ) end )
+			function() return tostring( storage()[ e.key ] or "" ) end,
+			function( _, v ) storage()[ e.key ] = v; optCommit( e ) end )
 	elseif e.kind == "action" then
 		return ACH:Execute( name, nil, order, function()
 			if e.handler then e.handler() end
@@ -105,20 +109,95 @@ local function addTestButtons( root )
 		testButton( part, "raid", "TEST_RAID", -1 )
 	end
 	testButton( frames.tab_cast, "cast", "CFG_TAB_UF_CAST" )
-	testButton( frames.tab_general, "class", "TEST_CLASS" )
 	for id, unit in pairs( frames.tab_single.args ) do
 		local key = id:sub( 6 )
 		testButton( unit.args.sec_general or unit, key, "CFG_UNIT_" .. key:upper() )
 		testButton( unit.args.sec_auras, "buffs", "TEST_BUFFS", -2 )
 		testButton( unit.args.sec_auras, "auras", "TEST_AURAS", -1 )
 	end
-	testButton( root.args.bard, "bard", "CFG_CAT_BARD" )
 	for _, key in ipairs( { "exp", "rep", "spark" } ) do
 		testButton( root.args.databars.args[ "tab_" .. key ], key, "CFG_TAB_DB_" .. key:upper() )
 	end
 	for _, tab in pairs( root.args.nameplates.args ) do
 		testButton( tab, "nameplates", "CFG_CAT_NAMEPLATES" )
 	end
+end
+
+local Builds = Config.BuildProfiles
+local profileArgs, rowCount, activeLabel
+
+local function buildCaption()
+	return string.format( L.BUILD_ACTIVE, Builds.active or "?" )
+end
+
+local function buildChoices()
+	local choices = { [""] = L.BUILD_NONE }
+	for _, name in ipairs( Config.muiData:GetProfiles() ) do choices[name] = name end
+	return choices
+end
+
+local function updateBuildRows()
+	for i = Builds.count + 1, rowCount do profileArgs["build" .. i] = nil end
+	for i = 1, Builds.count do
+		profileArgs["build" .. i] = E.Libs.ACH:Select( string.format( L.BUILD_NUMBER, i ),
+			L.BUILD_SELECT_HINT, 73 + i / (Builds.count + 1), buildChoices, nil, "full",
+			function() return Builds.Assigned( i ) or "" end,
+			function( _, value ) Builds.Assign( i, value ) end,
+			function() return not Builds.Enabled() end )
+	end
+	rowCount = Builds.count
+end
+
+-- The Allods provider records SetDisabled on a dropdown but its native
+-- trigger still accepts clicks. Disable the trigger once it is materialized.
+local function bindBuildControls( node, info )
+	if node.type == "Label" and node._text == buildCaption() then
+		activeLabel = node
+		node.userdata.refreshBuilds = info.refreshPage
+		local window = E.Libs.ACD.OpenFrames.ModernUI.userdata
+		for _, field in ipairs( node.parent.children ) do
+			if field.type == "Dropdown" and field._disabled then
+				local dd = field.frame and field.frame.dd
+				if dd and dd.trigger then dd.trigger:Enable( false ) end
+			elseif field.type == "EditBox" and field._label == L.ADBO_NEW then
+				node.userdata.newProfile = field
+				if window.buildDraft then field:SetText( window.buildDraft ); window.buildDraft = nil end
+			end
+		end
+		return true
+	end
+	for _, child in ipairs( node.children or {} ) do
+		if bindBuildControls( child, info ) then return true end
+	end
+end
+
+function Config.UpdateBuildOptions( resized )
+	if not profileArgs then return end
+	if resized then updateBuildRows() end
+	-- AceGUI clears userdata when a page is released. Keep an unfinished
+	-- profile name intact on talent events by updating just the caption.
+	local refresh = activeLabel and activeLabel.userdata.refreshBuilds
+	if not refresh then return end
+	if not resized then activeLabel:SetText( buildCaption() ); return end
+	local input = activeLabel.userdata.newProfile
+	if input then E.Libs.ACD.OpenFrames.ModernUI.userdata.buildDraft = input:GetText() end
+	refresh()
+end
+
+local function addBuildOptions( args, ACH )
+	profileArgs, rowCount = args, 0
+	args.buildHeader = ACH:Header( L.BUILD_TITLE, 70 )
+	args.buildEnabled = ACH:Toggle( L.BUILD_ENABLE, L.BUILD_ENABLE_HINT, 71, nil, nil, "full",
+		Builds.Enabled, function( _, value ) Builds.SetEnabled( value ) end, function() return not Builds.Ready() end )
+	args.buildEnabled.refreshPage = true
+	args.buildActive = ACH:Description( buildCaption, 72 )
+	updateBuildRows()
+	args.buildHint = ACH:Description( function( info )
+		local frame = E.Libs.ACD.OpenFrames.ModernUI
+		if frame and info then bindBuildControls( frame, info ) end
+		return L.BUILD_HINT
+	end, 80 )
+	args.buildHint.refreshPage = true
 end
 
 function Config.BuildOptionsFromContent()
@@ -339,7 +418,9 @@ function Config.BuildOptionsFromContent()
 				-- single-tab / tabless category: the category IS the leaf page
 				local cg = ACH:Group( Config.L( cat.label ), nil, ci )
 				root.args[ cat.key ] = cg
-				fillLeaf( cg, data.tabs[ withData[1] ], cat.key )
+				local td = data.tabs[ withData[1] ]
+				fillLeaf( cg, td, cat.key )
+				if cat.key == "classPanels" then Config.BuildClassPanelOptions( cg, td.plain, testButton ) end
 			end
 			-- #withData == 0: a not-yet-implemented (stub) category — omit it from
 			-- the menu entirely rather than show a "В разработке" placeholder page.
@@ -370,12 +451,19 @@ function Config.BuildOptionsFromContent()
 				option.refreshPage = true
 				local field = option.set and "set" or "func"
 				local edit = option[ field ]
-				option[ field ] = function( ... ) edit( ... ); Config.SaveSettings( true ) end
+				option[ field ] = function( info, value )
+					if (name == "choose" or name == "new") and value == Config.ProfileActive() then
+						Config.BuildProfiles.Manual()
+					end
+					edit( info, value )
+					Config.SaveSettings( true )
+				end
 			end
 			prof.muiSaves = true
 		end
 		prof.order = #Config.CATEGORIES + 1
 		prof.name = Config.L( "CFG_CAT_PROFILES" )
+		addBuildOptions( prof.args, ACH )
 		-- Distributor-lite: export/import the active profile as a string
 		prof.args.muiExport = ACH:Execute( Config.L( "CFG_PROF_EXPORT" ), nil, 90,
 			function() if Config.MuiProfileShareExport then Config.MuiProfileShareExport() end end )
@@ -388,6 +476,8 @@ function Config.BuildOptionsFromContent()
 end
 
 function Config:Register()
+	self:Listen( "EVENT_TALENTS_CHANGED", Config.BuildProfiles.Check )
+	self:Listen( "EVENT_AVATAR_UNLOCKS_CHANGED", Config.BuildProfiles.Check )
 	self:EngineEvent( "AOPANEL_START", Config.OnAOPanelStart )
 	self:EngineEvent( "AOPANEL_BUTTON_LEFT_CLICK", Config.OnAOPanelLeftClick )
 	self:EngineEvent( "AOPANEL_BUTTON_RIGHT_CLICK", Config.OnAOPanelRightClick )
@@ -437,8 +527,10 @@ end
 
 -- Open the Ace dialog. When the options never registered there is nothing to
 -- open, and a command that does nothing looks like a dead addon: say so in chat.
-function Config:OpenDialog()
+function Config:OpenDialog( class )
+	Config.SelectPanelClass( nil, class or E.ClassBar._classCache or "BARD" )
 	if Config.optionsRegistered and E.Libs.ACD then
+		Config.BuildProfiles.Check()
 		E.Libs.ACD:Open( "ModernUI" )
 		return true
 	end
@@ -453,6 +545,7 @@ end
 function Config:Shutdown()
 	self:CancelChanges()
 	self:UnbindProfile()
+	profileArgs, activeLabel = nil, nil
 	Config.muiConsole:UnregisterChatCommand( "mui" )
 	Config.CloseAuraListEditor()
 	Config.CloseProfileShare()

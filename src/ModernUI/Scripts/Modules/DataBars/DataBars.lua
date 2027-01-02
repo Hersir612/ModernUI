@@ -9,7 +9,7 @@ local TestMode = E.TestMode
 -- ModernUI :: DataBars
 --
 -- ElvUI-style progress bars (Tier 1 port of ElvUI DataBars):
---   * Experience   — avatar.GetExperience()     / EVENT_AVATAR_EXPERIENCE_CHANGED
+--   * Experience   — avatar.GetExperience()     / EVENT_AVATAR_EXPERIENCE_CHANGED and EVENT_UNIT_LEVEL_CHANGED
 --   * Reputation   — avatar.GetReputationsList() / EVENT_REPUTATION_*_CHANGED
 --   * Spark (soul) — soulProgressLib.*           / EVENT_SOUL_PROGRESS_EXPERIENCE_CHANGED
 --
@@ -26,6 +26,8 @@ local TestMode = E.TestMode
 
 -- key ("exp"/"rep"/"spark") -> { holder, fill, text, key }
 local _bars = {}
+local expTooltipX, expTooltipY
+local showExpTooltip
 
 -- Fallback colours if settings.colors.* is somehow missing (deepFillDefaults
 -- normally populates them; guard a half-migrated install).
@@ -65,14 +67,30 @@ end
 -- table with at least { frac, pct } plus bar-specific fields for the tooltip.
 --------------------------------------------------------------------------------
 
-local function _expData()
+local function _playerReady()
+	local id = E.UnitEvents.roleUnit and E.UnitEvents.roleUnit.player
+	return (id and object.IsExist( id )) and id or nil
+end
+
+-- A shard may stop progression before the last XP threshold. Ignore the
+-- API's fallback value of 1 so new characters keep their XP bar.
+function DataBars.AtExperienceCap( span, id )
+	if span <= 0 then return true end
+	local cap = avatar.GetShardLevelCap()
+	if type( cap ) ~= "number" or cap <= 1 then return false end
+	id = id or _playerReady()
+	local level = id and unit.GetLevel( id )
+	return type( level ) == "number" and level >= cap
+end
+
+local function _expData( _full, id )
 	local x = avatar.GetExperience()
 	if type( x ) ~= "table" then return nil end
 	local cur  = x.currentExp      or 0
 	local base = x.currentLevelExp or 0
 	local nxt  = x.nextLevelExp    or 0
 	local span = nxt - base
-	local atMax = (span <= 0)
+	local atMax = DataBars.AtExperienceCap( span, id )
 	local frac  = atMax and 1 or ((cur - base) / span)
 	return {
 		frac = frac, pct = math.floor( _clampFrac( frac ) * 100 + 0.5 ),
@@ -143,7 +161,7 @@ local function _sparkData( full )
 	}
 	-- D6 (conservative): the bar only reads frac/pct/atMax/cur/need. The absolute
 	-- totals and especially the XP cap (an extra GetExperienceBySoulLevel call) are
-	-- tooltip-only, so compute them lazily — the 500ms-tick refresh passes no flag
+	-- tooltip-only, so compute them lazily — the periodic refresh passes false
 	-- and skips the extra lib call; the hover handler passes full=true. Stock spark
 	-- tooltip shows the cap best-effort (omitted if the lib can't supply it).
 	if full then
@@ -262,24 +280,29 @@ local function _renderBar( key, show, data, fillColor )
 		if rec.lastShown ~= false then
 			rec.lastShown = false
 			rec.holder:Show(false)
+			ClassBar.HideClassBarTooltip( rec.holder )
 			if key == "rep" then E.Stock.ReputationVisible(false) end
 		end
 		return
 	end
-	-- D11: exp/rep/spark move on kills / turn-ins but refresh also fires at the
-	-- unit tick. The fill geometry and the label are both pure functions of `data`
-	-- (within a level cur/need track frac; a text-format change routes through
-	-- initDataBars, which nils lastFrac), so an unchanged frac on an already-shown
-	-- bar renders identically — bail before building the text (formatNumber +
-	-- format + concat). fillColor is per-bar-constant, no need to compare it. Keep
-	-- _assertDnd on every shown render so the DnD lock behaviour is unchanged.
-	if rec.lastShown == true and rec.lastFrac == data.frac then
+	-- Identical fill can mean different XP totals after a level change, or MAX.
+	local prev = rec.lastShown and rec.lastData
+	local sameFill = prev and prev.frac == data.frac
+	local sameText = sameFill and prev.atMax == data.atMax
+		and (data.atMax or (prev.cur == data.cur and prev.need == data.need))
+	rec.lastData = data
+	if key == "exp" and ClassBar.tooltipOwner == rec.holder then
+		if not sameText or prev.rested ~= data.rested or prev.restedCap ~= data.restedCap
+				or prev.bonus ~= data.bonus or prev.pvp ~= data.pvp then
+			showExpTooltip( data )
+		end
+	end
+	if sameText then
 		_assertDnd( rec.holder )
 		return
 	end
 	local txt = _barText( rec, data )
-	rec.lastFrac = data.frac
-	_applyFill( rec, data.frac, fillColor )
+	if not sameFill then _applyFill( rec, data.frac, fillColor ) end
 	if rec.text then
 		rec.text:SetVal("text", userMods.ToWString( txt ))
 	end
@@ -289,11 +312,6 @@ local function _renderBar( key, show, data, fillColor )
 		if key == "rep" then E.Stock.ReputationVisible(true) end
 	end
 	_assertDnd( rec.holder )
-end
-
-local function _playerReady()
-	local id = E.UnitEvents.roleUnit and E.UnitEvents.roleUnit.player
-	return (id and object.IsExist( id )) and id or nil
 end
 
 -- exp/rep/spark refresh differs only by data fetcher, show toggle, fill colour
@@ -326,8 +344,9 @@ local function _refreshBar( key )
 	if TestMode.active and TestMode.active[ key ] then return end
 	local D = _DESC[ key ]
 	if E.Visibility.uiHidden or not (Config.profile and Config.profile[ D.show ]) then return _renderBar( key, false ) end
-	if not _playerReady() then return _renderBar( key, false ) end
-	local d = D.data()
+	local id = _playerReady()
+	if not id then return _renderBar( key, false ) end
+	local d = D.data( false, id )
 	if not d then return _renderBar( key, false ) end
 	if D.hideAtMax and d.atMax and Config.profile[ D.hideAtMax ] then return _renderBar( key, false ) end
 	_renderBar( key, true, d, _color( D.fill, D.def ) )
@@ -338,7 +357,7 @@ function DataBars.RefreshRepBar()   _refreshBar( "rep"   ) end
 function DataBars.RefreshSparkBar() _refreshBar( "spark" ) end
 
 function DataBars.InitDataBars()
-	for _, rec in pairs( _bars ) do rec.lastFrac = nil end
+	for _, rec in pairs( _bars ) do rec.lastData = nil end
 	DataBars.RefreshExpBar(); DataBars.RefreshRepBar(); DataBars.RefreshSparkBar()
 end
 
@@ -404,12 +423,8 @@ local function _ttValue( d )
 	return string.format( "%d%%", d.pct )
 end
 
-function DataBars.OnReactionMuiExpHover( params )
-	if TestMode.active and TestMode.active.exp then return end
-	if not params then return end
-	if not params.active then if ClassBar.HideClassBarTooltip then ClassBar.HideClassBarTooltip() end; return end
-	if not (Config.profile and Config.profile.expBarTooltip ~= false and ClassBar.ShowStatusTooltip) then return end
-	local d = _expData(); if not d then return end
+showExpTooltip = function( d )
+	if Config.profile.expBarTooltip == false then ClassBar.HideClassBarTooltip( DataBars.wtExpBar ); return end
 	local lines = {}
 	-- "Show rested/bonus XP" governs the two bonus lines; the bar itself has
 	-- no rested overlay to switch.
@@ -418,20 +433,34 @@ function DataBars.OnReactionMuiExpHover( params )
 	if bonusOn and d.rested and d.rested > 0 then lines[ #lines + 1 ] = _ttLine( "DB_TT_RESTED", _num( d.rested ), _num( d.restedCap ) ) end
 	if bonusOn and d.bonus and d.bonus ~= 1 then lines[ #lines + 1 ] = _ttLine( "DB_TT_BONUS", d.bonus ) end
 	if d.pvp and d.pvp > 0 then lines[ #lines + 1 ] = _ttLine( "DB_TT_PVP", _num( d.pvp ) ) end
-	ClassBar.ShowStatusTooltip( (L and L.DB_EXP_NAME) or "Experience", _ttValue( d ),
-		"ColorWhite", table.concat( lines, "\n" ), params.x or 0, params.y or 0 )
+	local shown = ClassBar.ShowStatusTooltip( (L and L.DB_EXP_NAME) or "Experience", _ttValue( d ),
+		"ColorWhite", table.concat( lines, "\n" ), expTooltipX, expTooltipY, DataBars.wtExpBar )
+	if not shown then ClassBar.HideClassBarTooltip( DataBars.wtExpBar ) end
+end
+
+function DataBars.OnReactionMuiExpHover( params )
+	if not params then return end
+	if not params.active then ClassBar.HideClassBarTooltip( DataBars.wtExpBar ); return end
+	if TestMode.active and TestMode.active.exp then return end
+	if _bars.exp and not _bars.exp.lastShown then return end
+	if not (Config.profile and Config.profile.expBarTooltip ~= false and ClassBar.ShowStatusTooltip) then return end
+	-- The tooltip and label must use the same snapshot even during a level change.
+	local d = _bars.exp and _bars.exp.lastData or _expData()
+	if not d then return end
+	expTooltipX, expTooltipY = params.x or 0, params.y or 0
+	showExpTooltip( d )
 end
 
 function DataBars.OnReactionMuiRepHover( params )
 	if TestMode.active and TestMode.active.rep then return end
 	if not params then return end
-	if not params.active then if ClassBar.HideClassBarTooltip then ClassBar.HideClassBarTooltip() end; return end
+	if not params.active then ClassBar.HideClassBarTooltip( DataBars.wtRepBar ); return end
 	if not (Config.profile and Config.profile.repBarTooltip ~= false and ClassBar.ShowStatusTooltip) then return end
 	local d = _repData(); if not d then return end
 	local lines = {}
 	if not d.atMax then lines[ #lines + 1 ] = _ttLine( "DB_TT_PROGRESS", _num( d.cur ), _num( d.need ) ) end
 	ClassBar.ShowStatusTooltip( (L and L.DB_REP_NAME) or "Reputation", _ttValue( d ),
-		"ColorWhite", table.concat( lines, "\n" ), params.x or 0, params.y or 0 )
+		"ColorWhite", table.concat( lines, "\n" ), params.x or 0, params.y or 0, DataBars.wtRepBar )
 end
 
 local function _pct1( num, den )
@@ -442,7 +471,7 @@ end
 function DataBars.OnReactionMuiSparkHover( params )
 	if TestMode.active and TestMode.active.spark then return end
 	if not params then return end
-	if not params.active then if ClassBar.HideClassBarTooltip then ClassBar.HideClassBarTooltip() end; return end
+	if not params.active then ClassBar.HideClassBarTooltip( DataBars.wtSparkBar ); return end
 	if not (Config.profile and Config.profile.sparkBarTooltip ~= false and ClassBar.ShowStatusTooltip) then return end
 	local d = _sparkData( true ); if not d then return end
 	-- Stock-style spark breakdown (see screenshot): current/next absolute XP with
@@ -458,7 +487,7 @@ function DataBars.OnReactionMuiSparkHover( params )
 	end
 	if d.limit then lines[ #lines + 1 ] = _ttLine( "DB_TT_SPARK_LIMIT", _num( d.limit ) ) end
 	ClassBar.ShowStatusTooltip( (L and L.DB_SPARK_NAME) or "Spark", _ttValue( d ),
-		"ColorWhite", table.concat( lines, "\n" ), params.x or 0, params.y or 0 )
+		"ColorWhite", table.concat( lines, "\n" ), params.x or 0, params.y or 0, DataBars.wtSparkBar )
 end
 
 -- LMB on the spark bar opens the stock soul-talents window. "SoulTalents" is a

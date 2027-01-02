@@ -127,6 +127,9 @@ local function peFrameHandler( frame, event, params )
 	-- BardBuffs tracks the avatar's own buffs: once per event, from the
 	-- player frame (its handlers check objectId themselves).
 	if role == "player" then
+		if ClassBar.liveClass == "STALKER" and event ~= "EVENT_OBJECT_HEALTH_CHANGED" then
+			ClassBar.OnWoundBuff( event, params )
+		end
 		if event == "EVENT_OBJECT_BUFF_ADDED" or event == "EVENT_OBJECT_BUFF_REMOVED" then
 			if ClassBar.OnBardBuffAddedOrRemoved then ClassBar.OnBardBuffAddedOrRemoved( params ) end
 		elseif event == "EVENT_OBJECT_BUFF_CHANGED" then
@@ -162,8 +165,8 @@ end
 -- Stable callback identity lets oUF deduplicate repeated avatar setup and
 -- share the underlying claim when the druid targets themselves.
 local function playerManaChanged( frame, _, params )
-	if not params or params.id ~= frame.id or Visibility.uiHidden or (E.TestMode.active and E.TestMode.active.class) then return end
-	ClassBar.RefreshClassBar()
+	if not params or params.id ~= frame.id or Visibility.uiHidden then return end
+	ClassBar.RefreshClassBar( true )
 	if E.Config.profile.npClassResources then E:SendMessage( "MUI_RESOURCES_CHANGED" ) end
 end
 

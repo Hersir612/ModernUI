@@ -58,9 +58,41 @@ do
 			and layout.test_raid.name():find(L.TEST_SHOW, 1, true), "group layout has both test buttons")
 		ok(pl.args.sec_general.args.test_player and pl.args.sec_auras.args.test_buffs
 			and pl.args.sec_auras.args.test_auras and frames.tab_cast.args.test_cast
-			and frames.tab_general.args.test_class, "unit tests are accessible on the relevant pages")
-		ok(opts.args.bard.args.test_bard and opts.args.databars.args.tab_spark.args.test_spark,
+			and opts.args.classPanels.args.test_class and not frames.tab_general.args.test_class, "unit tests are accessible on the relevant pages")
+		ok(opts.args.classPanels.args.test_bard and opts.args.databars.args.tab_spark.args.test_spark,
 			"bard and progress bars have test buttons")
+	end
+	do
+		local page = opts.args.classPanels.args
+		local function translated(key) return Locales.rus[key] and Locales.eng[key] end
+		local count = 0
+		for class, names in pairs(E.Config.classResources) do
+			count = count + 1
+			page.class.set(nil, class)
+			ok(translated("PANEL_" .. class) and not page["stock_" .. class].hidden()
+				and page.tracker.hidden() == (class ~= "BARD"), "class selection and tracker " .. class)
+			for _, name in ipairs(names) do
+				local toggle, picker = page["show_" .. name], page["color_" .. name]
+				local r, g, b, a = picker.get()
+				ok(translated("RESOURCE_" .. name) and not toggle.hidden() and toggle.get() and not picker.hidden()
+					and r and g and b and a, "class row has a default color and two labels " .. name)
+			end
+		end
+		ok(count == 11 and translated("RESOURCE_EngineerCooling") and translated("CLASS_HEATING")
+			and translated("CLASS_CURRENT"), "all classes, temperature and panel labels")
+		local original, prompt = E.Config.profile, {}
+		page.class.set(nil, "DRUID")
+		ok(page.stock_DRUID.confirm(prompt) == L.CLASS_CONFIRM, "embedded stock frame asks for confirmation")
+		E.Config.profile = E.Formatting.DeepCopy(original)
+		E.Config.profile.classPanels.DRUID = nil
+		page.stock_DRUID.func(prompt)
+		ok(not E.Config.ClassPanel("DRUID"), "an answer cannot switch the player frame on a different profile")
+		E.Config.profile.classBarPipWidth = 204
+		page.override_classBarPipWidth.set(nil, true)
+		ok(E.Config.ClassSetting("DRUID", "classBarPipWidth") == 200 and E.Config.ValidClassPanels(E.Config.profile.classPanels),
+			"an override copied from a legacy profile is valid for export")
+		E.Config:CancelChanges()
+		E.Config.profile, E.Config.selectedClass = original, nil
 	end
 	-- a tabless category (info: entries all tab=default) is itself the leaf page
 	ok(opts.args.info and opts.args.info.childGroups == nil and next(opts.args.info.args) ~= nil,
@@ -239,14 +271,7 @@ do
 	ok(dim.get() == 60, "alpha stepper displays *100")
 
 	-- color set preserves the stored alpha channel
-	local colorNode
-	local function findColor(node)
-		for _, child in pairs(node.args or {}) do
-			if child.type == "color" and not colorNode then colorNode = child end
-			if child.args then findColor(child) end
-		end
-	end
-	findColor(opts)
+	local colorNode = opts.args.unitframes.args.tab_colors.args.mpMana
 	ok(colorNode ~= nil, "a color node exists in the tree")
 	if colorNode then
 		E.Config.profile.colors = E.Config.profile.colors or {}

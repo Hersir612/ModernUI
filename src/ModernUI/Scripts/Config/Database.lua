@@ -76,7 +76,18 @@ end
 
 -- profile-lifecycle listener: rebind `settings`, re-apply the whole UI
 local profileListener = {}
-local function onProfileEvent()
+local bindingCharacter, provisional
+local function onProfileEvent( event )
+	if event == "OnProfileChanged" and not bindingCharacter then
+		Config.BuildProfiles.Manual()
+		-- AceDB writes a selection to its current key before this callback.
+		-- Do not let an early choice change the fallback for other characters.
+		local db = Config.muiData
+		if provisional and db.sv.profileKeys == provisional.keys and db.keys.char == provisional.key then
+			local prior = provisional.profile
+			provisional.keys[provisional.key] = db.profiles[prior] and prior or nil
+		end
+	end
 	if E.Fixators.BeforeProfileChange then E.Fixators.BeforeProfileChange() end
 	Config.NpClearUndo()
 	if Config.muiData then Config.profile = Config.muiData.profile end
@@ -89,6 +100,7 @@ local function onProfileEvent()
 end
 
 function Config.ReplaceActiveProfile( data )
+	Config.BuildProfiles.Manual()
 	-- Older exports never contained the live drag coordinates.
 	if data.moverLayout == nil then data.moverLayout = Config.profile.moverLayout end
 	-- Keep the active profile table and restore fields omitted by older exports.
@@ -100,6 +112,8 @@ function Config.ReplaceActiveProfile( data )
 end
 
 function Config:UnbindProfile()
+	provisional = nil
+	Config.BuildProfiles.Reset()
 	if self.muiData then self.muiData.UnregisterAllCallbacks( profileListener ) end
 end
 
@@ -116,6 +130,7 @@ function Config.LoadSettings()
 	Config.muiData.RegisterCallback( profileListener, "OnProfileChanged", onProfileEvent )
 	Config.muiData.RegisterCallback( profileListener, "OnProfileCopied",  onProfileEvent )
 	Config.muiData.RegisterCallback( profileListener, "OnProfileReset",   onProfileEvent )
+	Config.muiData.RegisterCallback( profileListener, "OnProfileDeleted", Config.BuildProfiles.OnProfileDeleted )
 
 	local s = Config.muiData.profile
 	-- stamp the version for the migration chain (kept out of the defaults —
@@ -132,14 +147,31 @@ function Config.BindCharacter()
 	local db = Config.muiData
 	if not db or not avatar.IsExist() then return end
 	local id = avatar.GetId()
-	local name = id and userMods.FromWString( object.GetName( id ) )
-	if not name or name == "" or db.keys.char == name then return end
-	local keys = db.sv.profileKeys
-	local selected = keys[name] or keys.Default or "Default"
-	db.keys.char = name
-	keys[name] = selected
-	db:SetProfile( selected )
-	Config.SaveSettings( true )
+	local value = id and object.GetName( id )
+	local name = value and userMods.FromWString( value )
+	local builds, keys = Config.BuildProfiles, db.sv.profileKeys
+	local manual = builds.HasEarlyChoice( id, name )
+	-- While the identity is pending the user can already edit the UI.
+	-- Retry on the next second instead of closing an editor via SetProfile.
+	if not name or name == "" or (db.keys.char ~= name and not manual and builds.IsEditing()) then
+		provisional = provisional or { keys = keys, key = db.keys.char, profile = keys[db.keys.char] }
+		builds.Bind( id, name, true )
+		return id
+	end
+	provisional = nil
+	local selected
+	if db.keys.char ~= name or (manual and keys[name] ~= db:GetCurrentProfile()) then
+		selected = manual and db:GetCurrentProfile() or keys[name] or keys.Default or "Default"
+		db.keys.char = name
+		keys[name] = selected
+		bindingCharacter = true
+		db:SetProfile( selected )
+		bindingCharacter = false
+	end
+	builds.Bind( id, name )
+	-- A build switch has already flushed the new character key.
+	if selected and selected == db:GetCurrentProfile() then Config.SaveSettings( true ) end
+	return id
 end
 
 function Config.SaveSettings( immediate )

@@ -71,10 +71,12 @@ function NP.NpDebuffRowH() return NP.NpDebuffIcon() + 2 end
 
 function NP.NpBoxHeight( barH, nameOnly, markOnly, h )
 	if markOnly then return NP.NP_MARK_BIG_W end
-	local base = NP.TopSpace() + NP.NameHeight( h ) + (h and h.detailText and NP.rules.detailHeight or 0)
+	local base = NP.TopSpace() + NP.NameHeight( h ) + NP.AboveName( h, nameOnly )
 		+ NP.MarkerHeight( h, nameOnly, markOnly )
-	if nameOnly then return base + (Config.profile.npAuraNames and NP.NpAuraHeight() or 0) end
-	return base + NP.NpAuraHeight() + (barH or NP.NP_BASE_BARH) + Config.profile.npCastGap + NP.CastHeight()
+	-- Nameplate has clipContent=false. Growing the bottom-bound surface for
+	-- a positive offset would move it up by exactly the same amount.
+	if nameOnly then return base end
+	return base + (h and h.hpClearance or 0) + (barH or NP.NP_BASE_BARH) + Config.profile.npCastGap + NP.CastHeight()
 end
 
 -- Is this unit worth a bigger plate? Boss and raid boss only: elite is common
@@ -189,12 +191,7 @@ end
 -- reversible behind the toggle. Trade-off documented there: while
 -- unloaded, unplated units lose their labels too.
 function NP.NpOvertipLayerSet( shown )
-	if not common.StateLoadManagedAddon then return end  -- headless harness
-	if shown then
-		common.StateLoadManagedAddon( "ContextOvertip" )
-	else
-		common.StateUnloadManagedAddon( "ContextOvertip" )
-	end
+	E.Stock.UseAddon( "ContextOvertip", shown )
 end
 
 -- One-shot cleanup for the retired game-options mechanism: earlier builds

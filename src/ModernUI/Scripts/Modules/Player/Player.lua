@@ -100,7 +100,7 @@ end
 function Player.OnReactionMuiPlayerHpHover( params )
 	if TestMode.active and TestMode.active.player then return end
 	if not params then return end
-	if not params.active then if ClassBar.HideClassBarTooltip then ClassBar.HideClassBarTooltip() end; return end
+	if not params.active then ClassBar.HideClassBarTooltip( Player.wtPlayerHPBar ); return end
 	local id = UnitEvents.roleUnit and UnitEvents.roleUnit.player
 	if not id then return end
 	local info = Units.HpInfo( id )
@@ -121,7 +121,7 @@ function Player.OnReactionMuiPlayerHpHover( params )
 		txt = txt .. "\n" .. string.format( rfmt, r.effective, interval )
 	end
 	if ClassBar.ShowClassBarTooltip then
-		ClassBar.ShowClassBarTooltip( txt, params.x or 0, params.y or 0 )
+		ClassBar.ShowClassBarTooltip( txt, params.x or 0, params.y or 0, nil, Player.wtPlayerHPBar )
 	end
 end
 
@@ -129,10 +129,10 @@ end
 function Player.OnReactionMuiResolveHover( params )
 	if TestMode.active and TestMode.active.player then return end
 	if not params then return end
-	if not params.active then if ClassBar.HideClassBarTooltip then ClassBar.HideClassBarTooltip() end; return end
+	if not params.active then ClassBar.HideClassBarTooltip( Player.wtPlayerResolveBar ); return end
 	local txt = L and L.MSG_PLAYER_RESOLVE_TOOLTIP
 	if not txt or not ClassBar.ShowClassBarTooltip then return end
-	ClassBar.ShowClassBarTooltip( txt, params.x or 0, params.y or 0 )
+	ClassBar.ShowClassBarTooltip( txt, params.x or 0, params.y or 0, nil, Player.wtPlayerResolveBar )
 end
 
 -- The id the player frame was last fully painted for (nil = not painted, or
@@ -196,7 +196,7 @@ function Player.RefreshPlayerCombat()
 	if id and _playerPainted == id then paintPlayerCombat( id ) end
 end
 
-function Player.RefreshPlayer( nowMs )
+function Player.RefreshPlayer( nowMs, aurasOnly )
 	if TestMode.active and TestMode.active.player then
 		Auras.UpdateLiveStrip( Player.wtPlayerBuffsFrame, Player.wtPlayerBuffs, UnitEvents.roleUnit.player, Config.profile.showPlayerBuffs, Auras.BUFF_MODE_SPLIT, nowMs )
 		return
@@ -207,7 +207,11 @@ function Player.RefreshPlayer( nowMs )
 	-- bars keep their own switches. Both portraits are let go with it — the
 	-- 3D one holds a scene slot — and refreshPortrait binds them again when
 	-- the frame comes back.
-	if Config.profile and Config.profile.showPlayer == false then
+	if Config.profile and (Config.profile.showPlayer == false or Config.ClassStockPlayer()) then
+		if Config.ClassStockPlayer() then
+			Auras.UpdateLiveStrip( Player.wtPlayerBuffsFrame, Player.wtPlayerBuffs, UnitEvents.roleUnit.player,
+				Config.profile.showPlayerBuffs, Auras.BUFF_MODE_SPLIT, nowMs )
+		end
 		_playerPainted = nil
 		Player.wtPlayerGroup:Show( false )
 		if Portraits.ClearPortrait   then Portraits.ClearPortrait( "player" )   end
@@ -218,14 +222,18 @@ function Player.RefreshPlayer( nowMs )
 	if not id then _playerPainted = nil; return end
 	if not object.IsExist( id ) then _playerPainted = nil; return end
 
-	Bars.SetUnitName( Player.wtPlayerName, id )
-	paintPlayerHealth( id )
-	-- MP bar removed: Allods doesn't have a generic mana pool; per-class
-	-- resources live on the ClassBar / Resolve bar instead.
 	local showBuffs = not (Config.profile and Config.profile.showPlayerBuffs == false)
+	-- Only skip the rest of the frame after a complete paint for this id.
+	-- UnitEvents requests a full paint when a health update is pending.
+	local stripOnly = aurasOnly and _playerPainted == id
+	if not stripOnly then
+		Bars.SetUnitName( Player.wtPlayerName, id )
+		paintPlayerHealth( id )
+	end
 	if showBuffs and not (TestMode.active and TestMode.active.buffs) then
 		Auras.RefreshBuffSlots( Player.wtPlayerBuffs, id, Auras.BUFF_MODE_SPLIT, nil, nil, nil, nowMs )
 	end
+	if stripOnly then return end
 
 	paintPlayerCombat( id, true )
 

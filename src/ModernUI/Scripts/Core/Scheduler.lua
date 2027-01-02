@@ -14,11 +14,19 @@ local UnitEvents = E.UnitEvents
 local dataBarsSweep = false
 
 function Scheduler.OnSecondTimer( _params )
-	if E.bound and not E.entered and avatar.IsExist() then E:AvatarSetup() end
+	if not E.entered then
+		if E.bound and avatar.IsExist() then E:AvatarSetup() end
+	-- Repeating setup restores the class layout and ends an active move.
+	elseif E.waitingForClass and not E.Fixators.IsEditing() and ClassBar.AvatarClassName() then
+		E:AvatarSetup()
+	else
+		E.Config.BuildProfiles.Tick()
+	end
 	-- /mui perf: logs how long the frame handler went silent (Perf.lua).
 	if Diagnostics.PerfOnSecond then Diagnostics.PerfOnSecond() end
 	E.Stock.EnforceHideStockProgress()
 	E.Stock.EnforceStockPlates()
+	E.Stock.SyncClassPanels()
 	-- While the inspect popup is open: its acquisition timeouts and redraw.
 	if Inspect.inspectState and Inspect.inspectState.active and Inspect.InspectTick then
 		Inspect.InspectTick()
@@ -67,6 +75,20 @@ end
 
 ---@type MuiSlice[]
 local PERIODIC = {}
+---@type MuiSlice?
+local nextSlice
+
+-- Deadlines only move on registration, alignment or consumption. Keep the
+-- earliest one between ticks. Strict comparisons preserve registration order.
+local function selectNextSlice()
+	local first = PERIODIC[ 1 ]
+	for i = 2, #PERIODIC do
+		local task = PERIODIC[ i ]
+		if task.due < first.due then first = task end
+	end
+	nextSlice = first
+end
+
 local frameTasks = {}
 
 ---@param run fun(nowMs: number, elapsedMs: number)
@@ -77,6 +99,7 @@ end
 ---@param task MuiSlice
 function Scheduler:Periodic( task )
 	PERIODIC[ #PERIODIC + 1 ] = task
+	if not nextSlice or task.due < nextSlice.due then nextSlice = task end
 end
 
 -- Schedule after scripts have loaded. Ties use this order, independent of
@@ -116,6 +139,7 @@ function Scheduler.PeriodicAlign( timeMs )
 		local p = PERIODIC[ i ]
 		p.due = timeMs + slicePeriod( p )
 	end
+	selectNextSlice()
 end
 
 function Scheduler.OnFrame( elapsedMs, timeMs )
@@ -132,20 +156,16 @@ function Scheduler.OnFrame( elapsedMs, timeMs )
 	-- an object-id recycle (UnitInfo.unitClass caches GetClass within one pass).
 	if E.Units.UnitClassFlush then E.Units.UnitClassFlush() end
 
-	local nowMs = timeMs
-	for i = 1, #frameTasks do frameTasks[ i ]( nowMs, elapsedMs ) end
+	for i = 1, #frameTasks do frameTasks[ i ]( timeMs, elapsedMs ) end
 
 	-- The periodic slices (PERIODIC above): the most overdue due one, if any.
 	-- The minimap's own, faster cadence keeps the arrow / pan / party dots
 	-- smoother than the unit-frame numerics.
-	local pick
-	for i = 1, #PERIODIC do
-		local p = PERIODIC[ i ]
-		if p.due <= timeMs and (pick == nil or p.due < pick.due) then pick = p end
-	end
-	if pick then
+	local pick = nextSlice
+	if pick and pick.due <= timeMs then
 		pick.due = timeMs + slicePeriod( pick )
-		pick.run( nowMs )
+		selectNextSlice()
+		pick.run( timeMs )
 	end
 end
 
@@ -157,4 +177,5 @@ end
 function Scheduler:Shutdown()
 	self:UnregisterFrameCallback( Scheduler.OnFrame )
 	PERIODIC, frameTasks = {}, {}
+	nextSlice, scheduled = nil, false
 end

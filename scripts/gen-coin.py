@@ -5,11 +5,12 @@ One grey coin, 16x16: BagsStock.lua tints it gold, silver or copper
 (SetBackgroundColor), so one texture serves the three. Run after changing the
 drawing:
 
-    scripts/gen-coin.py /path/to/aouieditor
+    scripts/gen-coin.py /usr/local/bin/aas
 
 The source PNG is written to art/BagCoin.png, the texture files to
 src/ModernUI/Widgets/Bags/Textures/.
 """
+import os
 import re
 import subprocess
 import sys
@@ -36,7 +37,7 @@ def draw() -> Image.Image:
 
 
 def main() -> None:
-    tool = sys.argv[1] if len(sys.argv) > 1 else "aouieditor"
+    tool = sys.argv[1] if len(sys.argv) > 1 else (os.environ.get("AOUIEDITOR") or os.environ.get("AAS") or "/usr/local/bin/aas")
     art = ROOT / "art"
     art.mkdir(exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)

@@ -4,7 +4,7 @@
 <WidgetPanel>
 	<Name>AceGUITabGroup_Classic</Name>
 	<Priority>4</Priority>
-	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<BackLayer href="AceGUIEmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
 	<Placement>
 		<QuantumScale>false</QuantumScale>
 		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>400</Size></X>

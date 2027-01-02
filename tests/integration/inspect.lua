@@ -584,6 +584,8 @@ do
 	load(BASE .. "Modules/ClassBar/Layout.lua")
 	load(BASE .. "Modules/ClassBar/Rows.lua")
 	load(BASE .. "Modules/ClassBar/Barriers.lua")
+	load(BASE .. "Modules/ClassBar/Wounds.lua")
+	load(BASE .. "Modules/ClassBar/WoundTimeline.lua")
 	load(BASE .. "Modules/ClassBar/Tooltip.lua")
 	load(BASE .. "Modules/ClassBar/Controller.lua")
 	local tt = { vals = {}, class = {} }

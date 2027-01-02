@@ -29,7 +29,7 @@ E.Auras.TOOLTIP_H = 220
 E.Config.AOPANEL_NAME = "ModernUI"
 E.Minimap.AVATAR_ARROW = { r = 1.00, g = 0.20, b = 0.20, a = 1.00 }
 
-E.Config.CURRENT_SETTINGS_VERSION = 78
+E.Config.CURRENT_SETTINGS_VERSION = 80
 E.Config.SETTINGS_SECTION = "ModernUI_Settings"
 E.Config.schema = { fields = {}, sections = {}, rows = {}, defaults = {} }
 E.Config.SETTINGS_MIGRATIONS = {}

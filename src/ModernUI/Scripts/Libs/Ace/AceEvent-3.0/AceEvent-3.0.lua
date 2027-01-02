@@ -9,22 +9,27 @@
 -- claims — see the PE section below.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceEvent-3.0", 5
+local MAJOR, MINOR = "AceEvent-3.0", 6
 local AceEvent = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceEvent then return end
 
 local CallbackHandler = LibStub("CallbackHandler-1.0")
 local pairs, next, select, type = pairs, next, select, type
 
-AceEvent.embeds = AceEvent.embeds or {}
+AceEvent.embeds = setmetatable(AceEvent.embeds or {}, { __mode = "k" })
 AceEvent.registered = AceEvent.registered or {}   -- engine event name -> true
 AceEvent.dispatchers = AceEvent.dispatchers or {} -- engine event name -> closure
 
 ----------------------------------------------------------------- engine events CH
-if not AceEvent.events then
-	AceEvent.events = CallbackHandler:New(AceEvent,
-		"RegisterEvent", "UnregisterEvent", "UnregisterAllEvents")
+local function bind(registry, register, unregister, unregisterAll)
+	if not registry then return CallbackHandler:New(AceEvent, register, unregister, unregisterAll) end
+	if CallbackHandler._Bind then
+		CallbackHandler:_Bind(registry, AceEvent, register, unregister, unregisterAll)
+	end
+	return registry
 end
+
+AceEvent.events = bind(AceEvent.events, "RegisterEvent", "UnregisterEvent", "UnregisterAllEvents")
 
 -- Without a traversal, registrations take effect immediately for nested
 -- engine events. Messages and other registries retain deferred insertion.
@@ -33,7 +38,12 @@ AceEvent.events.directSingle = true
 function AceEvent.events:OnUsed(_target, eventname)
 	if AceEvent.registered[eventname] then return end
 	local function dispatch(params) AceEvent.events:Fire(eventname, params) end
+	-- Publish the first subscription only after the engine accepts it.
+	-- A failed registration must leave the next subscriber able to retry.
+	local handlers = self.events[eventname]
+	self.events[eventname] = nil
 	common.RegisterEventHandler(dispatch, eventname)
+	self.events[eventname] = handlers
 	AceEvent.dispatchers[eventname] = dispatch
 	AceEvent.registered[eventname] = true
 end
@@ -47,13 +57,8 @@ function AceEvent.events:OnUnused(_target, eventname)
 end
 
 ------------------------------------------------------------------- messages CH
-if not AceEvent.messages then
-	AceEvent.messages = CallbackHandler:New(AceEvent,
-		"RegisterMessage", "UnregisterMessage", "UnregisterAllMessages")
-	-- Fire ignores its self slot (uses upvalues), so obj:SendMessage(msg, ...)
-	-- routes correctly through the messages registry.
-	AceEvent.SendMessage = AceEvent.messages.Fire
-end
+AceEvent.messages = bind(AceEvent.messages, "RegisterMessage", "UnregisterMessage", "UnregisterAllMessages")
+AceEvent.SendMessage = AceEvent.messages.Fire
 
 ------------------------------------------------- Allods extension: personal events
 -- `common.EnablePersonalEvent(E, unitId)` filters engine event E down to enrolled
@@ -105,9 +110,10 @@ local personalEvents = {
 
 local function peAcquire(owner, eventname, unitId, token)
 	local byUnit = peClaims[eventname]
+	-- Engine limits may reject the first claim. Only publish accepted pairs.
+	if not byUnit or not byUnit[unitId] then common.EnablePersonalEvent(eventname, unitId) end
 	if not byUnit then byUnit = {}; peClaims[eventname] = byUnit end
 	local owners = byUnit[unitId]
-	local first = owners == nil
 	if not owners then owners = {}; byUnit[unitId] = owners end
 	local tokens = owners[owner]
 	if not tokens then tokens = {}; owners[owner] = tokens end
@@ -120,8 +126,12 @@ local function peAcquire(owner, eventname, unitId, token)
 	local oTokens = oUnits[unitId]
 	if not oTokens then oTokens = {}; oUnits[unitId] = oTokens end
 	oTokens[token] = true
+end
 
-	if first then common.EnablePersonalEvent(eventname, unitId) end
+-- The claim is known to exist. Count keys by identity, not __eq.
+local function onlyClaim(entries)
+	local first = next(entries)
+	return next(entries, first) == nil
 end
 
 local function peRelease(owner, eventname, unitId, token)
@@ -130,12 +140,14 @@ local function peRelease(owner, eventname, unitId, token)
 	local tokens = owners and owners[owner]
 	if not tokens or not tokens[token] then return end
 
+	if personalEvents[eventname] and onlyClaim(tokens) and onlyClaim(owners) then
+		common.DisablePersonalEvent(eventname, unitId)
+	end
 	tokens[token] = nil
 	if next(tokens) == nil then owners[owner] = nil end
 	if next(owners) == nil then
 		byUnit[unitId] = nil
 		if next(byUnit) == nil then peClaims[eventname] = nil end
-		if personalEvents[eventname] then common.DisablePersonalEvent(eventname, unitId) end
 	end
 
 	local oEvents = peOwned[owner]
@@ -210,15 +222,16 @@ function AceEvent.UnregisterAllPersonalEvents(self)
 end
 
 -- Wrap the CallbackHandler-generated unregisters so dropping a subscription also
--- releases the owner's engine-filter claims. The raw originals persist across
--- library upgrades (captured once, wrappers redefined each load).
-AceEvent._rawUnregisterEvent = AceEvent._rawUnregisterEvent or AceEvent.UnregisterEvent
+-- releases the owner's engine-filter claims. A rebind refreshes both originals.
+if CallbackHandler._Bind or not AceEvent._rawUnregisterEvent then
+	AceEvent._rawUnregisterEvent = AceEvent.UnregisterEvent
+	AceEvent._rawUnregisterAllEvents = AceEvent.UnregisterAllEvents
+end
 function AceEvent.UnregisterEvent(self, eventname)
-	peReleaseOwner(self, eventname)
+	if type(eventname) == "string" then peReleaseOwner(self, eventname) end
 	return AceEvent._rawUnregisterEvent(self, eventname)
 end
 
-AceEvent._rawUnregisterAllEvents = AceEvent._rawUnregisterAllEvents or AceEvent.UnregisterAllEvents
 function AceEvent.UnregisterAllEvents(...)
 	for i = 1, select("#", ...) do
 		peReleaseOwner((select(i, ...)), nil)

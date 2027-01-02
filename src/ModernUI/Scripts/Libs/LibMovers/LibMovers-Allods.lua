@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
-local lib = LibStub:NewLibrary("LibMovers-Allods-1.0", 6)
+local lib = LibStub:NewLibrary("LibMovers-Allods-1.0", 9)
 if not lib then return end
 
 local Mode = {}
@@ -17,6 +17,11 @@ end
 
 local function valid(widget)
 	return widget and widget:IsValid()
+end
+
+-- A virtual-to-physical round trip can change the last few bits.
+local function samePixel(a, b)
+	return math.abs(a - b) < 1e-6
 end
 
 -- Drag coordinates, snap points and grid spacing stay in physical pixels.
@@ -191,14 +196,30 @@ function Mode:ShowGuides(x, y, xSource, ySource)
 	if xSource and valid(xSource.handle) then xSource.handle:SetBackgroundColor(GUIDE_COLOR) end
 	if ySource and ySource ~= xSource and valid(ySource.handle) then ySource.handle:SetBackgroundColor(GUIDE_COLOR) end
 	self.guideSources.x, self.guideSources.y = xSource, ySource
+	self.guideX, self.guideY = x, y
 end
 
 function Mode:ClearGuides()
 	self:ShowGuides()
 end
 
+local function atEdge(rect, axis, size, line)
+	return rect and line and (samePixel(rect[axis], line) or samePixel(rect[axis] + rect[size], line))
+end
+
 function Mode:ShowRect(entry, rect)
-	if not rect and self.drag and self.drag.entry == entry then self:CancelDrag(true) end
+	if not rect and self.drag and self.drag.entry == entry then
+		local session = self.entries
+		self:CancelDrag(true)
+		if session ~= self.entries then return end
+	end
+	if self.guidesShown then
+		local xs, ys = self.guideSources.x, self.guideSources.y
+		local x, y = self.guideX, self.guideY
+		if xs == entry and not atEdge(rect, "x", "w", x) then x, xs = nil, nil end
+		if ys == entry and not atEdge(rect, "y", "h", y) then y, ys = nil, nil end
+		if x ~= self.guideX or y ~= self.guideY then self:ShowGuides(x, y, xs, ys) end
+	end
 	entry.rect = rect
 	if not rect then
 		if entry.source then
@@ -219,6 +240,7 @@ function Mode:ShowRect(entry, rect)
 		if entry.source then self.sources[entry.source], entry.source = nil, nil end
 		self.serial = self.serial + 1
 		entry.handle = clone(self.host.root, self.template, "LibMoverHandle" .. self.serial)
+		entry.labelDefault = nil
 		if not entry.handle then return end
 		entry.handle:SetBackgroundColor(HANDLE_COLOR)
 	end
@@ -226,7 +248,18 @@ function Mode:ShowRect(entry, rect)
 	place(entry.handle, rect, sx, sy)
 	if not entry.source then
 		local label = entry.handle:GetChildChecked("MoverLabel", false)
-		if label then label:SetVal("text", userMods.ToWString(entry.target.label)) end
+		if label then
+			label:SetVal("text", userMods.ToWString(entry.target.label))
+			-- A cached handle can be reused with a different label layout.
+			if entry.labelDefault then
+				label:SetPlacementPlain(entry.labelDefault)
+				entry.labelDefault = nil
+			end
+			if entry.target.labelPlacement then
+				entry.labelDefault = label:GetPlacementPlain()
+				label:SetPlacementPlain(entry.target.labelPlacement)
+			end
+		end
 		entry.handle:Show(true)
 		entry.source = entry.handle:DNDRegisterGeneric(true)
 		self.sources[entry.source] = entry
@@ -237,99 +270,149 @@ end
 function Mode:UpdateRect(id, rect)
 	local entry = self.active and self.byId[id]
 	if not entry then return end
+	-- A passive refresh can still see the pre-drag position until commit.
+	if rect and self.drag and entry == self.drag.entry then return end
 	local old = entry.rect
 	if old and rect and old.x == rect.x and old.y == rect.y and old.w == rect.w and old.h == rect.h then return end
 	self:ShowRect(entry, rect)
+end
+
+local function refreshAfterCallback(mode, session, entry)
+	-- An adapter may close and reopen the mode, reusing the same handle.
+	if mode.active and not mode.exiting and mode.entries == session then
+		mode:ShowRect(entry, entry.target.read())
+	end
 end
 
 function Mode:CancelDrag(cancelEngine)
 	local drag = self.drag
 	self:ClearGuides()
 	if not drag then return end
+	local session = self.entries
 	self.drag = nil
 	if cancelEngine and valid(drag.entry.handle) then drag.entry.handle:DNDCancelDrag() end
-	if drag.entry.target.preview then drag.entry.target.preview(drag.original) end
-	self:ShowRect(drag.entry, drag.original)
 	common.SetCursor("default")
+	local target = drag.entry.target
+	if drag.snapshot ~= nil then
+		target.restore(drag.snapshot)
+	elseif drag.previewed then
+		target.preview(drag.original)
+	end
+	-- A restored anchor may resolve to a different position after a resize.
+	refreshAfterCallback(self, session, drag.entry)
 end
 
 function Mode:Pick(params)
 	local entry = params and self.sources[params.srcId]
 	if self.drag or not entry then return end
-	local rect = entry.target.read()
-	if not rect then return end
+	local target = entry.target
+	local rect = target.read()
+	if not rect then self:ShowRect(entry, nil); return end
+	local snapshot
+	if target.capture then
+		assert(target.restore, "LibMovers: capture requires restore")
+		local session = self.entries
+		snapshot = target.capture()
+		if snapshot == nil or self.entries ~= session or not entry.source then return end
+	end
 	self:ShowRect(entry, rect)
-	self.drag = { entry = entry, original = rect, x = params.posX, y = params.posY }
+	self.drag = { entry = entry, original = rect, snapshot = snapshot, x = params.posX, y = params.posY }
 	entry.handle:DNDConfirmPickAttempt()
 	common.SetCursor("drag")
-
 end
 
 function Mode:DragTo(params)
 	local drag = self.drag
 	if not drag or not params or self.sources[params.srcId] ~= drag.entry then return end
 	local entry, from = drag.entry, drag.original
-	local rect = { x = from.x + params.posX - drag.x, y = from.y + params.posY - drag.y,
+	local rect = { x = from.x + (params.posX - drag.x), y = from.y + (params.posY - drag.y),
 		w = from.w, h = from.h }
 	local x, y, xSource, ySource = self:Snap(entry, rect)
+	if entry.target.preview then
+		drag.previewed = true
+		entry.target.preview(rect)
+		-- The adapter can hide a target or close the mode inside preview.
+		if self.drag ~= drag then return end
+	end
+	-- Preview can clamp the proposed rectangle or move another target.
+	if not atEdge(rect, "x", "w", x) or (xSource and not atEdge(xSource.rect, "x", "w", x)) then
+		x, xSource = nil, nil
+	end
+	if not atEdge(rect, "y", "h", y) or (ySource and not atEdge(ySource.rect, "y", "h", y)) then
+		y, ySource = nil, nil
+	end
 	self:ShowGuides(x, y, xSource, ySource)
-	if entry.target.preview then entry.target.preview(rect) end
 	self:ShowRect(entry, rect)
 end
 
 function Mode:Drop(params)
 	local drag = self.drag
 	if not drag or not params or self.sources[params.srcId] ~= drag.entry then return end
-	local entry = drag.entry
+	local entry, session = drag.entry, self.entries
 	self.drag = nil
 	self:ClearGuides()
 	entry.handle:DNDConfirmDropAttempt()
 	common.SetCursor("default")
-	if entry.rect.x ~= drag.original.x or entry.rect.y ~= drag.original.y then
+	if not samePixel(entry.rect.x, drag.original.x) or not samePixel(entry.rect.y, drag.original.y) then
 		entry.target.commit(entry.rect)
+	elseif drag.snapshot ~= nil then
+		-- A round trip can leave the same pixels with different anchors.
+		entry.target.restore(drag.snapshot)
 	end
-	self:ShowRect(entry, entry.target.read())
+	refreshAfterCallback(self, session, entry)
 end
 
 function Mode:Nudge(dx, dy)
 	local entry = self.selected
 	if not entry or self.drag then return end
 	local rect = entry.target.read()
-	if not rect then return end
+	if not rect then self:ShowRect(entry, nil); return end
+	local session = self.entries
 	local stepX, stepY = 1, 1
 	if entry.target.nudgeScale then stepX, stepY = entry.target.nudgeScale() end
 	entry.target.commit({ x = rect.x + dx * stepX, y = rect.y + dy * stepY, w = rect.w, h = rect.h })
-	self:ShowRect(entry, entry.target.read())
+	refreshAfterCallback(self, session, entry)
 end
 
 function Mode:Reset(all)
+	local session = self.entries
 	self:CancelDrag(true)
+	if self.entries ~= session then return end
 	if all then
-		if self.host.resetAll then self.host.resetAll(self.entries)
+		if self.host.resetAll then self.host.resetAll(session)
 		else
-			for _, entry in ipairs(self.entries) do
+			for _, entry in ipairs(session) do
 				if entry.target.reset then entry.target.reset() end
+				if self.entries ~= session then return end
 			end
 		end
-		if self.view then self.view:ResetHud() end
+		if self.view and self.entries == session then self.view:ResetHud() end
 	elseif self.selected and self.selected.target.reset then
 		self.selected.target.reset()
 	end
+	if self.entries ~= session then return end
 	self:RefreshTargets()
-	if self.view and self.selected then self.view:RefreshAnchors(self.selected) end
+	if self.entries == session and self.view and self.selected then self.view:RefreshAnchors(self.selected) end
 end
 
 function Mode:RefreshTargets()
 	if not self.active then return end
-	for _, entry in ipairs(self.entries) do self:ShowRect(entry, entry.target.read()) end
+	local session = self.entries
+	for _, entry in ipairs(session) do
+		if session ~= self.entries then return end
+		local rect = entry.target.read()
+		if not rect or not self.drag or self.drag.entry ~= entry then self:ShowRect(entry, rect) end
+	end
 end
 
 function Mode:Resize()
 	if not self.active then return end
+	local session = self.entries
 	self:CancelDrag(true)
+	if self.entries ~= session then return end
 	self:LayoutGrid()
 	self:RefreshTargets()
-	if self.view then self.view:ClampHud() end
+	if self.entries == session and self.view then self.view:ClampHud() end
 end
 
 function Mode:Enter()
@@ -349,22 +432,25 @@ function Mode:Enter()
 	end
 	self.byId = live
 	for event, handler in pairs(self.events) do common.RegisterEventHandler(handler, event) end
+	common.RegisterReactionHandler(self.optionsReaction, "lib_mover_options")
+	common.RegisterReactionHandler(self.selectReaction, "lib_mover_select")
+	local session = self.entries
 	if self.host.onMode then self.host.onMode(true) end
+	if self.entries ~= session then return false end
 	if self.grid then
 		self.grid:SetBackgroundColor({ r = 0, g = 0, b = 0, a = 0.30 })
 		self:LayoutGrid()
 		self.grid:Show(true)
 	end
 	if self.view then self.view:Open() end
-	common.RegisterReactionHandler(self.optionsReaction, "lib_mover_options")
-	common.RegisterReactionHandler(self.selectReaction, "lib_mover_select")
-	return true
+	return self.entries == session
 end
 
 function Mode:Exit(apply)
-	if not self.active then return false end
+	if not self.active or self.exiting then return false end
+	self.exiting = true
 	self:CancelDrag(true)
-	self.active, self.selected = false, nil
+	self.active, self.selected, self.exiting = false, nil, nil
 	common.UnRegisterReactionHandler(self.optionsReaction, "lib_mover_options")
 	common.UnRegisterReactionHandler(self.selectReaction, "lib_mover_select")
 	for event, handler in pairs(self.events) do common.UnRegisterEventHandler(handler, event) end
@@ -400,7 +486,7 @@ function lib:New(host)
 		for _, entry in ipairs(mode.entries) do
 			if entry.source and entry.handle:GetName() == params.sender then
 				local rect = entry.target.read()
-				if not rect then return end
+				if not rect then mode:ShowRect(entry, nil); return end
 				mode.selected = entry
 				mode:ShowRect(entry, rect)
 				if mode.view then mode.view:Select(entry) end

@@ -1,16 +1,8 @@
-AceEvent-3.0, AceSerializer-3.0 from LibAce-Allods f9c34608a63d8a3308b7450124688d411b223597
-Other modules retain the base revision and local changes below.
-
 Vendored from LibAce-Allods
   repo:   LibAce-Allods
-  commit: f6622218ace5d588655bc7c7eaea874c773e6aa5 (tag v2.2.2)
-  subset: 22 Lua files, 527 AceGUI resource files
-  date:   2026-12-13
+  commit: 36ab41ec5f2a88eb796a3d397d9e29063f54cc58 (tag v2.3.0)
+  subset: 22 Lua files, 539 AceGUI resource files
 
-Copy the loaded Lua subset byte-for-byte. Fix upstream first, then resync.
-
-Subset note: AceGUI-Allods ships its 4 lua files here; the /mui dialog runs
-via ACD's default AceGUI provider. XDB templates live in Widgets/AceGUI/ —
-kept in lockstep by copying LibAce Libs/AceGUI-Allods/Widgets on every resync
-(the copy inside Scripts/Libs is pruned; the backend resolves resources from
-the addon's Widgets/ tree). Omitted libs: AceComm, AceTab, AceHook.
+ScriptFileRefs selects the Lua subset in upstream order (no AceComm, AceTab
+or AceHook). Libs/AceGUI-Allods/Widgets is installed in Widgets/AceGUI/.
+Keep scripts and resources in sync. Submit local changes upstream first.

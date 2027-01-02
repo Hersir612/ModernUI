@@ -5,5 +5,7 @@
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root" || exit 2
+luajit tests/perf/test_hot_paths.lua --unit-auras || exit 1
 luajit tests/perf/test_hot_paths.lua --roster || exit 1
+luajit tests/perf/test_hot_paths.lua --combat || exit 1
 luajit tests/perf/test_hot_paths.lua

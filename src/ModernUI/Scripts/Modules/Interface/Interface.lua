@@ -55,9 +55,11 @@ function Interface.OnInterfaceToggle( params )
 	Visibility.uiHidden = params.hide and true or false
 	if Visibility.uiHidden and TestMode.active then TestMode.MuiTestHide() end
 	if Visibility.uiHidden then
+		ClassBar.HideClassBarTooltip()
 		if DataBars.DataBarsHidden then DataBars.DataBarsHidden() end
 		if Group.RaidMoveCancel then Group.RaidMoveCancel( false ) end
 		if E.AuraBars.ResetAuraBars then E.AuraBars.ResetAuraBars() end
+		if ClassBar.ResetWoundTimeline then ClassBar.ResetWoundTimeline() end
 		for _, w in ipairs( {
 			Player.wtPlayerGroup, Player.wtPlayerBuffsFrame, Player.wtPlayerCastBar,
 			Target.wtTargetGroup, Target.wtTargetBuffsFrame, Target.wtTargetCastBar,
@@ -80,7 +82,9 @@ function Interface.OnInterfaceToggle( params )
 		Group.RefreshRaid()
 		if Minimap.wtMinimap then Minimap.wtMinimap:Show( true ); Minimap.RefreshMinimap() end
 		if ClassBar.RefreshBardBuffs then ClassBar.RefreshBardBuffs() end
-		if ClassBar.RefreshClassBar then ClassBar.RefreshClassBar() end
+		if ClassBar.RefreshClassBar then ClassBar.RefreshClassBar( true ) end
+		DataBars.InitDataBars()
+		DataBars.InitDataTexts()
 		if TestMode.active then TestMode.MuiTestRefresh( true ) end
 	end
 end

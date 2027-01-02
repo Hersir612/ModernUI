@@ -54,11 +54,15 @@ function Stock:Child( plates, path )
 	return w
 end
 
--- True when every PLATES_CHILDREN toggle is set to "use our widget" (= hide stock).
+local function plateEnabled( setting )
+	return Config.profile[ setting ] or (setting == "useStockPlayer" and Config.ClassStockPlayer())
+end
+
+-- The class override keeps Plates loaded even if all global toggles are off.
 function Stock.AllPlatesChildrenHidden()
 	if not Config.profile then return false end
 	for setting, _ in pairs( Stock.PLATES_CHILDREN ) do
-		if Config.profile[ setting ] then return false end
+		if plateEnabled( setting ) then return false end
 	end
 	return true
 end
@@ -88,35 +92,79 @@ end
 
 local reputation
 local suppressed = {}
+-- A widget can be locally shown inside a panel another addon has disabled.
+-- Watching its next show is independent of taking responsibility for hiding it.
+function Stock.CanHide( w )
+	return w:IsVisibleEx() and w:IsEnabledEx() and w:GetFade() > 0
+end
+
+local function suppress( name, widget, hide )
+	local old = suppressed[ name ]
+	if old and (not hide or not widget or (old ~= widget and (not old:IsValid() or not old:IsEqual( widget )))) then
+		suppressed[ name ] = nil
+		if old:IsValid() and not old:IsVisible() then old:Show( true ) end
+	end
+	if hide and widget and Stock.CanHide( widget ) then
+		suppressed[ name ] = widget
+		widget:Show( false )
+	end
+end
+
+-- Only undo unloads initiated here. Missing, disabled and transitioning addons
+-- belong to the client or to another addon, even when a profile is reapplied.
+local unloaded = {}
+local function addonStates()
+	local states = {}
+	for _, info in ipairs( common.GetStateManagedAddons() ) do
+		states[ info.name ] = info.state
+	end
+	return states
+end
+
+function Stock.UseAddon( name, stock, states )
+	if stock and not unloaded[ name ] then return end
+	local state = (states or addonStates())[ name ]
+	if state == ADDON_STATE_LOADED then
+		unloaded[ name ] = nil
+		if not stock then
+			unloaded[ name ] = true
+			common.StateUnloadManagedAddon( name )
+		end
+	elseif stock and unloaded[ name ] and state == ADDON_STATE_NOT_LOADED then
+		unloaded[ name ] = nil
+		common.StateLoadManagedAddon( name )
+	end
+end
+
 local function onStockShow( params )
-	local w = params and params.widget
-	if not params or (params.addonName ~= "Plates" and params.addonName ~= "ContextActionbar") then return end
+	local addon = params and params.addonName
+	if addon ~= "Plates" and addon ~= "ContextActionbar" and not Stock.IsClassAddon( addon ) then return end
+	local w = params.widget
 	if not w or not w:IsValid() or not w:IsVisible() then return end
+	if Stock.OnClassWidgetShow( params.addonName, w ) then return end
 	if params.addonName == "ContextActionbar" and reputation and reputation:IsValid() and reputation:IsEqual(w) then
-		suppressed.Reputation = w
-		w:Show(false)
+		suppress( "Reputation", w, true )
 		return
 	end
 	if params.addonName ~= "Plates" then return end
 	for key, child in pairs( watched ) do
 		---@cast child +ResourceId
-		if not Config.profile[ key ] and child:IsValid() and (child == w or child:IsEqual( w )) then
-			w:Show( false )
+		if not plateEnabled( key ) and child:IsValid() and (child == w or child:IsEqual( w )) then
+			suppress( key, w, true )
 			return
 		end
 	end
 end
 
-local function syncPlates( plates, applying )
+local function syncPlates( plates )
 	if not plates then releasePlates(); return end
 	for setting, names in pairs( Stock.PLATES_CHILDREN ) do
-		local stock = Config.profile[ setting ] and true or false
+		local stock = plateEnabled( setting ) and true or false
 		for _, path in ipairs( names ) do
 			local w = Stock:Child( plates, path )
 			local guarded = setting == "useStockPlayer" or setting == "useStockTarget" or setting == "useStockToT" or setting == "useStockParty"
 			if guarded then watchPlate( setting, not stock and w or nil ) end
-			-- Once handed back, let Plates decide whether a target or party exists.
-			if w and (applying or not stock or not guarded) then w:Show( stock ) end
+			suppress( setting, w, not stock )
 		end
 	end
 end
@@ -127,30 +175,32 @@ end
 -- enforce loop, so a single wrong name is a permanent error stream in mods.txt
 -- (that is exactly what the "Pet" name did). Our OWN mainForm keeps
 -- GetChildChecked (fail-fast).
-function Stock.ApplyStockPlates()
-	if not Config.profile then return end
-	-- If all sub-frames are hidden, unload the whole Plates addon (also kills
-	-- nameplates over enemies — that is the user-requested behavior).
+local function applyPlates( states )
 	local plates = common.GetAddonMainForm( "Plates" )
 	if Stock.AllPlatesChildrenHidden() then
-		-- Turning off Mount often removes the last stock panel. Hide the
-		-- children before the managed unload resets their visibility.
-		syncPlates( plates, true )
-		common.StateUnloadManagedAddon("Plates")
+		Stock.SyncClassPanels()
+		syncPlates( plates )
 		releasePlates()
+		Stock.UseAddon( "Plates", false, states )
 		return
 	end
-	if not plates then
-		common.StateLoadManagedAddon("Plates")
+	if not plates and unloaded.Plates then
+		Stock.UseAddon( "Plates", true, states )
 		plates = common.GetAddonMainForm( "Plates" )
 	end
-	syncPlates( plates, true )
+	syncPlates( plates )
+	-- Embedded resources can become visible when we return the player frame.
+	Stock.SyncClassPanels()
+end
+
+function Stock.ApplyStockPlates()
+	if Config.profile then applyPlates() end
 end
 
 -- Also catch a replaced form after a managed addon reload.
 function Stock.EnforceStockPlates()
 	if not Config.profile then return end
-	syncPlates( common.GetAddonMainForm( "Plates" ), false )
+	syncPlates( common.GetAddonMainForm( "Plates" ) )
 end
 
 -- The stock experience + spark gauges live under the always-loaded
@@ -163,21 +213,6 @@ local STOCK_PROGRESS_ADDON    = "ContextActionbar"
 -- "Experience" (character XP) and "SoulExperience" (spark XP). Verified via
 -- /mui dumpstock.
 local STOCK_PROGRESS_CHILDREN = { "Experience", "SoulExperience" }
-
--- Never force a hidden stock gauge visible when a profile is selected.
--- Return only the widgets that were visible when ModernUI took them over.
-local function suppress( name, widget, hide )
-	if hide and widget then
-		if widget:IsVisible() then
-			suppressed[name] = widget
-			widget:Show(false)
-		end
-	else
-		local old = suppressed[name]
-		suppressed[name] = nil
-		if old and old:IsValid() then old:Show(true) end
-	end
-end
 
 function Stock.ApplyHideStockProgress()
 	if not Config.profile then return end
@@ -206,24 +241,20 @@ end
 function Stock.ApplyStockAddons()
 	if not Config.profile then return end
 	if not Config.profile.useStockMinimap then E.Minimap.MinimapStockShutdown() end
+	local states = addonStates()
 	for setting, addons in pairs( Stock.STOCK_GROUPS ) do
-		local useStock = Config.profile[ setting ] and true or false
-		for _, name in ipairs( addons ) do
-			if useStock then
-				common.StateLoadManagedAddon(name)
-			else
-				common.StateUnloadManagedAddon(name)
-			end
-		end
+		for _, name in ipairs( addons ) do Stock.UseAddon( name, Config.profile[ setting ], states ) end
 	end
-	Stock.ApplyStockPlates()
+	applyPlates( states )
 	Stock.ApplyHideStockProgress()
 end
 
 function Stock.OnAddonLoadStateChanged( params )
 	if not params or not params.name then return end
-	if params.name == "Plates" and params.state == ADDON_STATE_LOADED and not E.stopped then
-		Stock.EnforceStockPlates()
+	if params.state == ADDON_STATE_LOADED then unloaded[ params.name ] = nil end
+	if params.state == ADDON_STATE_LOADED and not E.stopped and (params.name == "Plates" or Stock.IsClassAddon( params.name )) then
+		if params.name == "Plates" then Stock.EnforceStockPlates() end
+		Stock.SyncClassPanels()
 		return
 	end
 	local myName    = common.GetAddonName()    or ""
@@ -234,29 +265,16 @@ function Stock.OnAddonLoadStateChanged( params )
 end
 
 function Stock:Register()
+	self:RegisterMessage( "MUI_CLASS_AVAILABILITY", Stock.SyncClassPanels )
 	self:Listen( "EVENT_WIDGET_SHOW_CHANGED", function( _, params ) onStockShow( params ) end )
 	self:EngineEvent( "EVENT_ADDON_LOAD_STATE_CHANGED", Stock.OnAddonLoadStateChanged )
 end
 
 function Stock:Shutdown()
+	Stock.ReleaseClassPanels()
 	releasePlates()
 	Stock.ReputationVisible(false)
 	for name in pairs( suppressed ) do suppress( name, nil, false ) end
-	for _, addons in pairs( Stock.STOCK_GROUPS ) do
-		for _, name in ipairs( addons ) do
-			common.StateLoadManagedAddon(name)
-		end
-	end
-	-- Restore Plates: re-load the addon (in case we unloaded it because
-	-- everything was hidden) and re-show every child we may have hidden.
-	common.StateLoadManagedAddon("Plates")
-	local plates = common.GetAddonMainForm("Plates")
-	if plates then
-		for _, names in pairs( Stock.PLATES_CHILDREN ) do
-			for _, path in ipairs( names ) do
-				local w = Stock:Child( plates, path )
-				if w then w:Show(true) end
-			end
-		end
-	end
+	local states = addonStates()
+	for name in pairs( unloaded ) do Stock.UseAddon( name, true, states ) end
 end

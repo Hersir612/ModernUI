@@ -30,6 +30,7 @@ function Player:Bind()
 	end
 	E.UnitEvents.Monitor( "player", Player.RefreshPlayer )
 	E.UnitEvents.MonitorHealth( "player", Player.RefreshPlayerHealth )
+	E.UnitEvents.MonitorAura( "player", function() Player.RefreshPlayer( nil, true ) end )
 end
 
 function Player:Register()

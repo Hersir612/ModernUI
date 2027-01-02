@@ -7,7 +7,7 @@
 -- Ideal for collapsing the 15 EVENT_GROUP_*/EVENT_RAID_* registrations into one.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceBucket-3.0", 2
+local MAJOR, MINOR = "AceBucket-3.0", 3
 local AceBucket = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceBucket then return end
 
@@ -19,7 +19,7 @@ local type, pairs, ipairs, next, tonumber = type, pairs, ipairs, next, tonumber
 local setmetatable = setmetatable
 
 AceBucket.buckets = AceBucket.buckets or {}
-AceBucket.embeds = AceBucket.embeds or {}
+AceBucket.embeds = setmetatable(AceBucket.embeds or {}, { __mode = "k" })
 
 -- bucket methods (resolved via metatable on each bucket object) -----------------
 local bucketProto = {}
@@ -49,6 +49,13 @@ function bucketProto:FireBucket()
 end
 
 ------------------------------------------------------------------- construction
+-- Upgrade live buckets without losing their current batch or pending timer.
+-- Version 1 registered private buckets as permanent library consumers.
+for bucket in pairs(AceBucket.buckets) do
+	setmetatable(bucket, bucketProto)
+	AceEvent.embeds[bucket], AceTimer.embeds[bucket] = nil, nil
+end
+
 local function newBucket(owner, kind, event, interval, callback)
 	if type(callback) == "string" then
 		local method = callback
@@ -68,6 +75,10 @@ local function newBucket(owner, kind, event, interval, callback)
 
 	local regName = (kind == "message") and "RegisterMessage" or "RegisterEvent"
 	if type(event) == "table" then
+		-- An invalid later name must not leave the first subscription unreachable.
+		for _, e in ipairs(event) do
+			if type(e) ~= "string" then AceCore.errorf("RegisterBucket: expected event names.") end
+		end
 		for _, e in ipairs(event) do AceEvent[regName](bucket, e, "BucketEventHandler") end
 	else
 		AceEvent[regName](bucket, event, "BucketEventHandler")

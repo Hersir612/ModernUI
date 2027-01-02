@@ -24,4 +24,14 @@ function Interface.OnCombatStatusChanged( params )
 end
 function Interface.OnLevelChanged(    params ) UnitEvents.DispatchUnit( params and params.unitId   ) end
 function Interface.OnUnitDeadChanged( params ) UnitEvents.DispatchUnit( params and params.unitId   ) end
-function Interface.OnUnitClassChanged( params ) UnitEvents.DispatchUnit( params and params.unitId ) end
+function Interface.OnUnitClassChanged( params )
+	local id = params and params.unitId
+	if id and id == UnitEvents.roleUnit.player and object.IsExist( id ) then
+		local info = unit.GetClass( id )
+		if info and info.className and info.className ~= E.ClassBar._classCache then
+			E:AvatarSetup()
+			return
+		end
+	end
+	UnitEvents.DispatchUnit( id )
+end

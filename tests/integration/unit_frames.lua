@@ -5,10 +5,11 @@ local ok, BASE, load, doubles = ...
 -- avatar; the bar repaints for the ones the current class reads.
 do
 	local saved = E.ClassBar.RefreshClassBar
-	load(BASE .. "Modules/ClassBar/Resources.lua")
 	load(BASE .. "Modules/ClassBar/Layout.lua")
 	load(BASE .. "Modules/ClassBar/Rows.lua")
 	load(BASE .. "Modules/ClassBar/Barriers.lua")
+	load(BASE .. "Modules/ClassBar/Wounds.lua")
+	load(BASE .. "Modules/ClassBar/WoundTimeline.lua")
 	load(BASE .. "Modules/ClassBar/Tooltip.lua")
 	load(BASE .. "Modules/ClassBar/Controller.lua")
 	local savedClass, savedBar, savedUiHidden = unit.GetClass, E.ClassBar.wtClassBar, E.Visibility.uiHidden
@@ -17,7 +18,7 @@ do
 	E.ClassBar.wtClassBar = { Show = function(_, visible) shown = visible end }
 	E.Visibility.uiHidden = false
 	E.ClassBar.RefreshClassBarOnAvatarCreated()
-	ok(shown == false, "class bar: warrior has no resource row in the 18.0 API")
+	ok(shown == false, "class bar: warrior hides the panel when both resources are absent")
 	unit.GetClass, E.ClassBar.wtClassBar, E.Visibility.uiHidden = savedClass, savedBar, savedUiHidden
 	E.ClassBar.RefreshClassBarOnAvatarCreated()
 

@@ -6,6 +6,7 @@
 		<Item href="ClassBarChrome.(WidgetPanel).xdb" />
 		<Item href="ClassBarLine.(WidgetTextView).xdb" />
 		<Item href="ClassBarPip.(WidgetPanel).xdb" />
+		<Item href="WoundMarker.(WidgetPanel).xdb" />
 	</Children>
 	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
 	<Placement>

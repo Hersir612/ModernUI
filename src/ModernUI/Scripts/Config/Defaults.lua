@@ -9,6 +9,7 @@ local NP = E.Nameplates
 Config.schema.defaults = {
 	version  = Config.CURRENT_SETTINGS_VERSION,
 	barWidth = 300,
+	classPanels = { BARD = { tracker = {} } },
 
 	auraBarPlayerAbbrevLen    = 18,
 	auraBarPlayerPriority     = {},

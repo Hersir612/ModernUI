@@ -8,7 +8,7 @@
 -- errors surface (project policy) — gate on existence, never swallow.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceCore-3.0", 1
+local MAJOR, MINOR = "AceCore-3.0", 2
 local AceCore = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceCore then return end
 
@@ -49,9 +49,11 @@ function AceCore.GetTime()
 end
 
 ------------------------------------------------------------------------------ chat
--- level: Allods chat channel tag, e.g. "system" / "notice" / "echo"
+-- Keep the old internal aliases at the library boundary. The client accepts
+-- message, notice, warning and error.
 function AceCore.Print(level, msg)
-	userMods.SendSelfChatMessage(AceCore.ToWS(msg), level or "system")
+	if not level or level == "system" or level == "echo" then level = "message" end
+	userMods.SendSelfChatMessage(AceCore.ToWS(msg), level)
 end
 
 ---------------------------------------------------------------------- table helpers

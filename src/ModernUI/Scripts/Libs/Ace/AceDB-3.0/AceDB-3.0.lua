@@ -10,7 +10,7 @@
 -- API beyond avatar name is best-effort (open question D2).
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceDB-3.0", 2
+local MAJOR, MINOR = "AceDB-3.0", 3
 local AceDB = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceDB then return end
 
@@ -21,7 +21,11 @@ local type, pairs, next, rawget, rawset, setmetatable, error =
       type, pairs, next, rawget, rawset, setmetatable, error
 local tostring = tostring
 
+-- A consumer can reopen a section after changing characters. Keep dirty
+-- handles alive through the write, without retaining every old profile tree.
 AceDB.db_registry = AceDB.db_registry or {}
+local pending = AceDB._pending or {}
+AceDB._pending = pending
 AceDB.frame_hooked = AceDB.frame_hooked or false
 
 ----------------------------------------------------------------- defaults engine
@@ -124,37 +128,27 @@ local function identity()
 end
 
 ------------------------------------------------------------------- section metatable
-local function getSection(db, section)
-	local keys = rawget(db, "keys")
-	local sv = rawget(db, "sv")
-	local defaults = rawget(db, "defaults")
-	local rv
+-- Only repair structural containers. A saved user field may legitimately be
+-- false even when its default is a table.
+local function ensureTable(parent, key)
+	local value = rawget(parent, key)
+	if type(value) ~= "table" then value = {}; rawset(parent, key, value) end
+	return value
+end
 
+local function getSection(db, section)
+	local keys, sv, defaults = rawget(db, "keys"), rawget(db, "sv"), rawget(db, "defaults")
+	local rv
 	if section == "profile" then
-		local profiles = rawget(sv, "profiles")
-		if not profiles then profiles = {}; rawset(sv, "profiles", profiles) end
-		local pn = keys.profile
-		rv = profiles[pn]
-		if not rv then rv = {}; profiles[pn] = rv end
-		if defaults and defaults.profile then copyDefaults(rv, defaults.profile) end
-	elseif section == "profiles" then
-		rv = rawget(sv, "profiles")
-		if not rv then rv = {}; rawset(sv, "profiles", rv) end
-	elseif section == "global" then
-		rv = rawget(sv, "global")
-		if not rv then rv = {}; rawset(sv, "global", rv) end
-		if defaults and defaults.global then copyDefaults(rv, defaults.global) end
+		rv = ensureTable(ensureTable(sv, "profiles"), keys.profile)
+	elseif section == "profiles" or section == "global" then
+		rv = ensureTable(sv, section)
 	elseif SECTIONS[section] then
-		local svsec = rawget(sv, section)
-		if not svsec then svsec = {}; rawset(sv, section, svsec) end
-		local key = keys[section]
-		rv = svsec[key]
-		if not rv then rv = {}; svsec[key] = rv end
-		if defaults and defaults[section] then copyDefaults(rv, defaults[section]) end
+		rv = ensureTable(ensureTable(sv, section), keys[section])
 	else
 		return nil
 	end
-
+	if section ~= "profiles" and defaults and defaults[section] then copyDefaults(rv, defaults[section]) end
 	rawset(db, section, rv)
 	return rv
 end
@@ -208,6 +202,7 @@ end
 
 function DBObjectLib:GetProfiles(tbl)
 	tbl = tbl or {}
+	ensureTable(self.profiles, self.keys.profile)
 	local i = 0
 	for name in pairs(self.profiles) do
 		i = i + 1
@@ -240,6 +235,8 @@ function DBObjectLib:SetProfile(name)
 	if self.callbacks then self.callbacks:Fire("OnProfileShutdown", self) end
 
 	cascadeProfile(self, name)
+	-- A profile can be selected and saved before any module reads db.profile.
+	ensureTable(self.profiles, name)
 
 	if not self.parent then
 		local sv = rawget(self, "sv")
@@ -247,8 +244,39 @@ function DBObjectLib:SetProfile(name)
 		sv.profileKeys[self.keys.char] = name
 	end
 
-	if self.callbacks then self.callbacks:Fire("OnProfileChanged", self, name) end
 	AceDB._scheduleFlush(self)
+	if self.callbacks then self.callbacks:Fire("OnProfileChanged", self, name) end
+end
+
+-- Traverse storage, including namespaces whose modules have not loaded yet.
+-- Keep materialised destination tables live for modules holding references.
+local function updateProfile(sv, db, destName, sourceName, delete)
+	local profiles = sv.profiles
+	if type(profiles) == "table" then
+		if delete then
+			profiles[destName] = nil
+		else
+			local source = sourceName and profiles[sourceName]
+			local dest = profiles[destName]
+			if type(dest) == "table" or type(source) == "table" then
+				dest = ensureTable(profiles, destName)
+				AceCore.twipe(dest)
+				if type(source) == "table" then
+					for k, v in pairs(source) do dest[k] = AceCore.deepcopy(v) end
+				end
+				local defaults = db and db.defaults and db.defaults.profile
+				if defaults and rawget(db, "profile") == dest then copyDefaults(dest, defaults) end
+			end
+		end
+	end
+	if type(sv.namespaces) == "table" then
+		for key, child in pairs(sv.namespaces) do
+			if type(child) == "table" then
+				local ns = db and db.children and db.children[key]
+				updateProfile(child, ns, destName, sourceName, delete)
+			end
+		end
+	end
 end
 
 function DBObjectLib:CopyProfile(name, silent)
@@ -260,21 +288,14 @@ function DBObjectLib:CopyProfile(name, silent)
 		return
 	end
 	local profiles = self.profiles
-	if not profiles[name] then
+	if type(profiles[name]) ~= "table" then
 		if not silent then error("CopyProfile: source profile does not exist.", 2) end
 		return
 	end
 
-	local dest = self.profile
-	AceCore.twipe(dest)
-	for k, v in pairs(profiles[name]) do
-		dest[k] = (type(v) == "table") and AceCore.deepcopy(v) or v
-	end
-
-	local defaults = self.defaults and self.defaults.profile
-	if defaults then copyDefaults(dest, defaults) end
-	if self.callbacks then self.callbacks:Fire("OnProfileCopied", self, name) end
+	updateProfile(self.sv, self, self.keys.profile, name)
 	AceDB._scheduleFlush(self)
+	if self.callbacks then self.callbacks:Fire("OnProfileCopied", self, name) end
 end
 
 function DBObjectLib:DeleteProfile(name, silent)
@@ -289,7 +310,7 @@ function DBObjectLib:DeleteProfile(name, silent)
 		if not silent then error("DeleteProfile: profile does not exist.", 2) end
 		return
 	end
-	self.profiles[name] = nil
+	updateProfile(self.sv, self, name, nil, true)
 	-- repoint any char keys that referenced it
 	local sv = rawget(self, "sv")
 	if sv.profileKeys then
@@ -297,25 +318,23 @@ function DBObjectLib:DeleteProfile(name, silent)
 			if v == name then sv.profileKeys[k] = nil end
 		end
 	end
-	if self.callbacks then self.callbacks:Fire("OnProfileDeleted", self, name) end
 	AceDB._scheduleFlush(self)
+	if self.callbacks then self.callbacks:Fire("OnProfileDeleted", self, name) end
 end
 
 function DBObjectLib:ResetProfile(noChildren, noCallbacks)
-	local profile = self.profile
-	AceCore.twipe(profile)
-	local defaults = self.defaults and self.defaults.profile
-	if defaults then copyDefaults(profile, defaults) end
-
-	if self.children and not noChildren then
-		for _, ns in pairs(self.children) do
-			ns:ResetProfile(nil, noCallbacks)
-		end
+	if noChildren then
+		local profile = self.profile
+		AceCore.twipe(profile)
+		local defaults = self.defaults and self.defaults.profile
+		if defaults then copyDefaults(profile, defaults) end
+	else
+		updateProfile(self.sv, self, self.keys.profile)
 	end
+	AceDB._scheduleFlush(self)
 	if self.callbacks and not noCallbacks then
 		self.callbacks:Fire("OnProfileReset", self)
 	end
-	AceDB._scheduleFlush(self)
 end
 
 function DBObjectLib:ResetDB(defaultProfile)
@@ -324,9 +343,9 @@ function DBObjectLib:ResetDB(defaultProfile)
 	if defaultProfile == true then defaultProfile = "Default" end
 	-- re-init in place
 	local newdb = AceDB._initdb(sv, self.defaults, defaultProfile or self.keys.profile, self, rawget(self, "parent"))
+	AceDB._scheduleFlush(self)
 	if self.callbacks then self.callbacks:Fire("OnDatabaseReset", self) end
 	if self.callbacks then self.callbacks:Fire("OnProfileChanged", self, self.keys.profile) end
-	AceDB._scheduleFlush(self)
 	return newdb
 end
 
@@ -340,10 +359,8 @@ function DBObjectLib:RegisterNamespace(name, defaults)
 	if self.children[name] then
 		error("RegisterNamespace: namespace '" .. name .. "' already exists.", 2)
 	end
-	sv.namespaces = sv.namespaces or {}
-	sv.namespaces[name] = sv.namespaces[name] or {}
-
-	local ns = AceDB._initdb(sv.namespaces[name], defaults, self.keys.profile, nil, self)
+	local storage = ensureTable(ensureTable(sv, "namespaces"), name)
+	local ns = AceDB._initdb(storage, defaults, self.keys.profile, nil, self)
 	self.children[name] = ns
 	return ns
 end
@@ -368,6 +385,7 @@ function DBObjectLib:Save()
 	-- Write the existing section unchanged, including materialised defaults.
 	userMods.SetGlobalConfigSection(name, rawget(root, "sv"))
 	root._dirty = false
+	pending[root] = nil
 end
 
 -- Mark dirty; the actual flush runs on EVENT_SECOND_TIMER. It MUST NOT use a
@@ -382,22 +400,26 @@ function AceDB._scheduleFlush(db)
 	local root = db
 	while root.parent do root = root.parent end
 	root._dirty = true
+	pending[root] = true
 	AceDB._ensureFlusher()
+end
+
+function AceDB._flushPending()
+	for db in pairs(pending) do db:Save() end
 end
 
 function AceDB._ensureFlusher()
 	if AceDB._flusher then return end
 	AceDB._flusher = true
-	common.RegisterEventHandler(function()
-		for d in pairs(AceDB.db_registry) do
-			if not rawget(d, "parent") and rawget(d, "_dirty") then
-				d:Save()
-			end
-		end
-	end, "EVENT_SECOND_TIMER")
+	common.RegisterEventHandler(AceDB._flushPending, "EVENT_SECOND_TIMER")
 end
 
 ------------------------------------------------------------------- constructor core
+local function bindMethods(db)
+	setmetatable(db, dbmt)
+	for name, fn in pairs(DBObjectLib) do rawset(db, name, fn) end
+end
+
 function AceDB._initdb(sv, defaults, defaultProfile, olddb, parent)
 	local keys
 	if parent then
@@ -405,14 +427,13 @@ function AceDB._initdb(sv, defaults, defaultProfile, olddb, parent)
 		keys.profile = parent.keys.profile
 	else
 		keys = identity()
-		sv.profileKeys = sv.profileKeys or {}
-		local profileKey = sv.profileKeys[keys.char] or defaultProfile or keys.char
+		local profileKey = ensureTable(sv, "profileKeys")[keys.char]
+		if type(profileKey) ~= "string" then profileKey = defaultProfile or keys.char end
 		sv.profileKeys[keys.char] = profileKey
 		keys.profile = profileKey
 	end
 
-	local db = olddb or setmetatable({}, dbmt)
-	if not getmetatable(db) then setmetatable(db, dbmt) end
+	local db = olddb or {}
 
 	-- clear any stale materialised sections (ResetDB path)
 	for section in pairs(SECTIONS) do rawset(db, section, nil) end
@@ -425,10 +446,7 @@ function AceDB._initdb(sv, defaults, defaultProfile, olddb, parent)
 	rawset(db, "defaults", nil)
 	rawset(db, "parent", parent)
 
-	-- embed methods
-	for name, fn in pairs(DBObjectLib) do
-		rawset(db, name, fn)
-	end
+	bindMethods(db)
 
 	-- callbacks (root only; namespaces inherit via cascade)
 	if not parent and not rawget(db, "callbacks") then
@@ -470,18 +488,23 @@ function AceDB:New(name, defaults, defaultProfile)
 end
 
 -- flush all DBs on addon unload (EVENT_ADDON_LOAD_STATE_CHANGED finalize)
-local function onAddonState(_params)
-	for db in pairs(AceDB.db_registry) do
-		if not rawget(db, "parent") and rawget(db, "_dirty") then
-			db:Save()
-		end
-	end
-end
-
 function AceDB._ensureFinalizer()
 	if AceDB._finalizer then return end
 	AceDB._finalizer = true
-	common.RegisterEventHandler(onAddonState, "EVENT_ADDON_LOAD_STATE_CHANGED")
+	common.RegisterEventHandler(AceDB._flushPending, "EVENT_ADDON_LOAD_STATE_CHANGED")
 end
+
+-- Upgrade existing handles in place without touching their data or callbacks.
+local function upgrade(db)
+	bindMethods(db)
+	if db.children then
+		for _, child in pairs(db.children) do upgrade(child) end
+	end
+end
+for db in pairs(AceDB.db_registry) do
+	upgrade(db)
+	if rawget(db, "_dirty") then pending[db] = true end
+end
+setmetatable(AceDB.db_registry, { __mode = "k" })
 
 return AceDB

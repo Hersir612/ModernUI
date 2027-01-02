@@ -30,6 +30,20 @@ local function dimOverlap( ids )
 	end
 end
 
+-- A capped roster may attach a returning caster one or two frames after
+-- its spawn. Keep eligibility only until the first ranking of that spawn.
+local timelyReturns
+
+function NP.TakeCastReturn( id )
+	local deadline = NP.returningCasters[ id ]
+	NP.returningCasters[ id ] = nil
+	if timelyReturns and timelyReturns[ id ] then
+		timelyReturns[ id ] = nil
+		return true
+	end
+	return deadline and common.GetAbsTimeMs() <= deadline
+end
+
 local function expireReturningCasters( active )
 	if not active and not next( NP.returningCasters ) then return end
 	local now = common.GetAbsTimeMs()
@@ -40,6 +54,7 @@ local function expireReturningCasters( active )
 end
 
 local function reconcileDisabled( applying )
+	timelyReturns = nil
 	if not NP.npRoster:IsEmpty() then NP.npRoster:RemoveAll() end
 	-- Even without an initial spawn event, the target resolver knows who
 	-- is present. Use it at the periodic sync without scanning the world.
@@ -48,7 +63,24 @@ local function reconcileDisabled( applying )
 	if not applying and target then NP.seenUnits[ target ] = true end
 end
 
+-- Type quotas require ranking the whole list. Keep one request per burst,
+-- not a snapshot of ids: a unit may leave or be replaced before the flush.
+-- A synchronous pass (target, settings, periodic sweep) supersedes it.
+local pendingReconcile
+local function requestReconcile()
+	if pendingReconcile then return end
+	local profile = Config.profile
+	local function flush()
+		if pendingReconcile ~= flush then return end
+		pendingReconcile = nil
+		if Config.profile == profile then NP.NpReconcile() end
+	end
+	pendingReconcile = flush
+	NP:Delay( 1, flush )
+end
+
 function NP.NpReconcile( applying )
+	pendingReconcile = nil
 	local active = NP.NpActive()
 	local now = expireReturningCasters( active )
 	if not active then return reconcileDisabled( applying ) end
@@ -63,6 +95,7 @@ function NP.NpReconcile( applying )
 	end
 	local selected = NP.NpSelect( cands, NP.NpCap() )
 	NP.npRoster:SetList( selected )
+	timelyReturns = nil
 	if Config.profile.npReduceOverlap and object.GetInstantProjectedInfo then dimOverlap( selected ) end
 	-- Threat costs one engine call per plate per second, so the gates are
 	-- ordered cheapest first and the avatar id is read once, not per unit.
@@ -140,6 +173,8 @@ function NP.NpEnforceTick()
 end
 
 function NP.NpResetAll()
+	pendingReconcile = nil
+	timelyReturns = nil
 	if Cast.mobCasts then for id in pairs( Cast.mobCasts ) do Cast.ForgetMobCast( id ) end end
 	NP.seenUnits, NP.returningCasters = {}, {}
 	NP.rules.reset()
@@ -249,8 +284,11 @@ end
 -- progress check when its new plate attaches.
 local function releaseUnit( id, rec )
 	NP.distances[ id ] = nil
+	if timelyReturns then timelyReturns[ id ] = nil end
 	if (rec and rec.castOn) or (Cast.mobCasts and Cast.mobCasts[ id ]) then
 		NP.returningCasters[ id ] = common.GetAbsTimeMs() + NP.NP_CAST_RETURN_MS
+	else
+		NP.returningCasters[ id ] = nil
 	end
 	NP.npRoster:Remove( id )
 	Cast.ForgetMobCast( id )
@@ -264,6 +302,11 @@ local function spawnUnit( id, active, capped )
 	if previous or NP.seenUnits[ id ] then releaseUnit( id, previous ) end
 	NP.seenUnits[ id ] = true
 	if not active then return end
+	local deadline = NP.returningCasters[ id ]
+	if capped and deadline and common.GetAbsTimeMs() <= deadline then
+		timelyReturns = timelyReturns or {}
+		timelyReturns[ id ] = true
+	end
 	NP.OnNpObjective( { unitId=id } )
 	if not capped and NP.npRoster:Count() < NP.NpCap() and NP.NpWanted( id ) then
 		local rec = NP.npRoster:Add( id )
@@ -287,15 +330,15 @@ function NP.OnNpUnitsChanged( params )
 		spawnUnit( id, active, capped )
 		if id == target then targetSpawned = true end
 	end
-	if capped then NP.NpReconcile() end
+	if capped then
+		-- A returning target needs its cast snapshot before the fallback below.
+		if targetSpawned and NP.returningCasters[ target ] then NP.NpReconcile()
+		else requestReconcile() end
+	end
 	-- A newly attached plate already consumed its deadline. A filtered
 	-- target needs the same single check without creating a plate.
-	local deadline = targetSpawned and NP.returningCasters[ target ]
-	if deadline then
-		NP.returningCasters[ target ] = nil
-		if common.GetAbsTimeMs() <= deadline and not (Cast.mobCasts and Cast.mobCasts[ target ]) then
-			NP.NpRecoverCast( target, true )
-		end
+	if targetSpawned and NP.TakeCastReturn( target ) and not Cast.mobCasts[ target ] then
+		NP.NpRecoverCast( target, true )
 	end
 end
 
@@ -317,8 +360,14 @@ function NP.OnNpRelationChanged( params )
 	local id = params and params.unitId
 	if not id or not NP.NpActive() then return end
 	NP.distances[ id ] = nil
-	if NP.CappedTypes() then NP.NpReconcile(); return end
 	local rec = NP.npRoster:Get( id )
+	if NP.CappedTypes() then
+		-- START replaces the snapshot, FREEZE updates it in place. Keep
+		-- the first boundary even if faction and relation both fire.
+		if rec and rec.castBeforeRelation == nil then rec.castBeforeRelation = Cast.mobCasts[ id ] or false end
+		requestReconcile()
+		return
+	end
 	if rec then
 		if NP.NpWanted( id ) then
 			rec.dist = NP.distances[ id ] or nil
@@ -372,6 +421,7 @@ function NP.OnNpUnitDead( params )
 	local id = params and params.unitId
 	if id then
 		NP.distances[ id ] = nil
+		if timelyReturns then timelyReturns[ id ] = nil end
 		NP.returningCasters[ id ] = nil
 		Cast.ForgetMobCast( id )
 		NP.npRoster:Remove( id )
@@ -488,7 +538,7 @@ function NP.OnNpCombatStatus( params )
 	if not Config.profile.npCombatOnly then return end
 	local id = params and params.objectId
 	if not id or not NP.NpActive() then return end
-	if NP.CappedTypes() then NP.NpReconcile(); return end
+	if NP.CappedTypes() then requestReconcile(); return end
 	local rec = NP.npRoster:Get( id )
 	if rec then
 		if not NP.NpWanted( id ) then NP.npRoster:Remove( id ) end
@@ -508,7 +558,10 @@ function NP.OnNpQuestMark( params )
 	if rec and NP.ops then
 		local hadMark = rec.h.hasMark
 		NP.PaintMark( rec )
-		if rec.nameOnly and not rec.markOnly and hadMark ~= rec.h.hasMark then NP.Rescale( rec ) end
+		if not rec.markOnly and hadMark ~= rec.h.hasMark then
+			NP.Rescale( rec )
+			if rec.castOn then NP.NpCastSync( rec, rec.castEntry ) end
+		end
 	end
 end
 
@@ -522,13 +575,19 @@ function NP.OnNpTagChanged( params )
 	end
 end
 
--- Level shows in the name and colours it by delta — both live in paintStatic.
+-- A new avatar level changes every NPC delta, even without a personal plate.
 function NP.OnNpLevelChanged( params )
 	local id = params and params.unitId
-	local rec = id and NP.npRoster:Get( id )
-	if rec and NP.ops and object.IsExist( id ) then
-		NP.ops.paintStatic( rec.h, id, NP.NpMarkFor( id ),
-			NP.NpThreatPaint( rec.threat ) )
+	if not id or not NP.ops or not Config.profile.npShowLevel then return end
+	local rec = NP.npRoster:Get( id )
+	if rec and object.IsExist( id ) then
+		NP.ops.paintName( rec.h, id, NP.NpThreatPaint( rec.threat ) )
+	end
+	if Config.profile.npLevelDiffColor and avatar.IsExist() and id == avatar.GetId() then
+		local mine = unit.GetLevel( id )
+		for _, other in NP.npRoster:Pairs() do
+			NP.ops.recolorLevel( other.h, mine )
+		end
 	end
 end
 

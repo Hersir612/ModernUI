@@ -1909,6 +1909,10 @@ do
 	-- 16) the stock overtip layer (ContextOvertip ADDON) unloads while our
 	-- plates are on, re-asserted by the tick; reloaded on toggle-off/shutdown
 	local ctxLoaded = true
+	local states = common.GetStateManagedAddons
+	common.GetStateManagedAddons = function()
+		return {{name="ContextOvertip", state=ctxLoaded and ADDON_STATE_LOADED or ADDON_STATE_NOT_LOADED}}
+	end
 	local loadStock, unloadStock = common.StateLoadManagedAddon, common.StateUnloadManagedAddon
 	common.StateLoadManagedAddon = function(name)
 		if name == "ContextOvertip" then ctxLoaded = true end
@@ -1931,6 +1935,7 @@ do
 	ok(ctxLoaded == false, "np: toggling back on unloads it again")
 	E.Nameplates.NpShutdown()
 	ok(ctxLoaded == true, "np: shutdown reloads the stock overtip layer")
+	common.GetStateManagedAddons = states
 	common.StateLoadManagedAddon, common.StateUnloadManagedAddon = loadStock, unloadStock
 	E.Nameplates.ops = nil
 	__targetId = nil

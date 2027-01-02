@@ -4,14 +4,14 @@ local View = {}
 View.__index = View
 
 local defaults = {
-	title = "Layout", instructions = "Drag a labelled handle to move it. Use the arrows for fine adjustments.",
+	title = "Layout", instructions = "Drag a handle to move it. Click it to fine-tune with the arrows.",
 	grid = "Grid: %d", line = "Line width: %d", sticky = "Snap to grid and nearby edges",
 	reset = "Reset", done = "Done", apply = "Apply", cancel = "Cancel",
 	anchor = "Anchor to", side = "Side", none = "No anchor",
 	top = "Above", bottom = "Below", left = "Left", right = "Right",
 }
 local russian = {
-	title = "Расстановка", instructions = "Потяните за ручку. Для точной подстройки используйте стрелки.",
+	title = "Расстановка", instructions = "Потяните за ручку для перемещения. Щёлкните по ней для точной подстройки стрелками.",
 	grid = "Сетка: %d", line = "Толщина: %d", sticky = "Прилипание к сетке и краям рамок",
 	reset = "Сброс", done = "Готово", apply = "Применить", cancel = "Отменить",
 	anchor = "Опорная рамка", side = "Сторона", none = "Без привязки",
@@ -70,6 +70,8 @@ end
 
 function View:PlaceHud(saved)
 	local sw, sh, sx, sy = lib.Screen()
+	local defaultHud = self.mode.host.defaultHud
+	if not saved and defaultHud then saved = defaultHud(self.hud:GetWidth() / sx, self.hud:GetHeight() / sy) end
 	local x, y = math.floor((sw * sx - HUD_WIDTH) / 2), math.floor(sh * sy * 0.37)
 	if saved then x, y = math.floor(saved.x * sx), math.floor(saved.y * sy) end
 	self.hud:SetPosition(x, y)
@@ -178,23 +180,27 @@ function View:AddAnchorControls(parent)
 	local names = {}
 	for _, key in ipairs(ANCHOR_SIDES) do names[key] = self:Text(key) end
 	side:SetList(names, ANCHOR_SIDES)
+	local function change(entry, parentId, edge)
+		local session = mode.entries
+		mode:CancelDrag(true)
+		if session ~= mode.entries or mode.selected ~= entry then return end
+		anchors.set(entry.target.id, parentId, edge)
+		if session ~= mode.entries then return end
+		-- Moving an anchor can reposition other targets as well.
+		mode:RefreshTargets()
+		if mode.selected == entry then self:RefreshAnchors(entry) end
+	end
 	target:SetCallback("OnValueChanged", function(_, _, value)
 		local entry = mode.selected
 		if not entry then return end
-		local id = entry.target.id
-		local _, currentSide = anchors.get(id)
-		mode:CancelDrag(true)
-		anchors.set(id, value ~= "" and value or nil, currentSide or "bottom")
-		self:RefreshAnchors(entry)
+		local _, currentSide = anchors.get(entry.target.id)
+		change(entry, value ~= "" and value or nil, currentSide or "bottom")
 	end)
 	side:SetCallback("OnValueChanged", function(_, _, value)
 		local entry = mode.selected
 		if not entry then return end
-		local id = entry.target.id
-		local parentId = anchors.get(id)
-		mode:CancelDrag(true)
-		anchors.set(id, parentId, value)
-		self:RefreshAnchors(entry)
+		local parentId = anchors.get(entry.target.id)
+		change(entry, parentId, value)
 	end)
 	self.anchorTarget, self.anchorSide = target, side
 end
@@ -204,9 +210,12 @@ function View:RefreshAnchors(entry)
 	local anchors = self.mode.host.anchors
 	local id = entry.target.id
 	local parent, side = anchors.get(id)
-	local names, order = anchors.choices(id)
+	-- The adapter may return cached choices shared by several targets.
+	local labels, ids = anchors.choices(id)
+	local names, order = {}, { "" }
+	for key, label in pairs(labels) do names[key] = label end
+	for _, key in ipairs(ids) do order[#order + 1] = key end
 	names[""] = self:Text("none")
-	table.insert(order, 1, "")
 	if parent and not names[parent] then
 		names[parent] = parent
 		order[#order + 1] = parent
@@ -248,6 +257,16 @@ function View:UpdateSelection(entry)
 	local below, above = rect.y + rect.h + POPUP_GAP, rect.y - ph - POPUP_GAP
 	local y = below
 	if (cy >= sh / 2 and above >= 0) or below + ph > sh then y = above end
+	if self.mode.host.popupPlacement == "side" then
+		-- Keep the same visual gap at every scale. Fall back above/below for wide targets.
+		local gap = POPUP_GAP / sx
+		local left, right = rect.x - gap - pw, rect.x + rect.w + gap
+		if left >= 0 and (cx < sw / 2 or right + pw > sw) then
+			x, y = left, rect.y
+		elseif right + pw <= sw then
+			x, y = right, rect.y
+		end
+	end
 	x = math.max(0, math.min(x, sw - pw))
 	y = math.max(0, math.min(y, sh - ph))
 	f:SetPosition(math.floor(x * sx), math.floor(y * sy))

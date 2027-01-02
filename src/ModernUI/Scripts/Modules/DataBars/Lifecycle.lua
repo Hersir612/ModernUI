@@ -19,6 +19,9 @@ end
 
 function DataBars:Register()
 	self:Listen( "EVENT_AVATAR_EXPERIENCE_CHANGED", function( owner, params ) owner.OnAvatarExperienceChanged( params ) end )
+	self:Listen( "EVENT_UNIT_LEVEL_CHANGED", function( owner, params )
+		if params and params.unitId and params.unitId == E.UnitEvents.roleUnit.player then owner.RefreshExpBar() end
+	end )
 	self:Listen( "EVENT_REPUTATION_VALUE_CHANGED", function( owner, params ) owner.OnReputationChanged( params ) end )
 	self:Listen( "EVENT_REPUTATION_LEVEL_CHANGED", function( owner, params ) owner.OnReputationChanged( params ) end )
 	self:Listen( "EVENT_NEW_REPUTATION_APPEARED", function( owner, params ) owner.OnReputationChanged( params ) end )

@@ -247,7 +247,7 @@ local function showFlagTooltip( unitId, x, y, isSelf )
 	if key == "temp" and type( info ) == "table" then
 		desc = string.format( desc, fmtTimeLeft( info.timeLeft ) )
 	end
-	ClassBar.ShowStatusTooltip( label, word, st.css, desc, x, y )
+	ClassBar.ShowStatusTooltip( label, word, st.css, desc, x, y, Pvp )
 	return key == "temp"
 end
 
@@ -268,7 +268,7 @@ function Pvp.OnReactionMuiPvpFlagHover( params )
 		_hoverUnit = nil
 		_playerFlagHovered = false
 		_lastTooltipSec = nil
-		if ClassBar.HideClassBarTooltip then ClassBar.HideClassBarTooltip() end
+		ClassBar.HideClassBarTooltip( Pvp )
 		return
 	end
 	local unitId
@@ -292,7 +292,7 @@ end
 -- tooltip is up, re-render it so the "Будет спущен через …" countdown ticks
 -- (the stock tooltip updates live; a static one would freeze at hover-in).
 function Pvp.PvpFlagTooltipTick()
-	if not _hoverUnit then return end
+	if not _hoverUnit or ClassBar.tooltipOwner ~= Pvp then return end
 	local info = unit.GetPvPFlagInfo(_hoverUnit)
 	if type( info ) ~= "table" or not info.timeLeft then return end
 	-- The countdown shows whole seconds; only re-render when the second flips

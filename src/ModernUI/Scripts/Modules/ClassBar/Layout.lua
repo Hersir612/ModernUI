@@ -2,8 +2,12 @@
 
 local ClassBar = E.ClassBar
 
+function ClassBar.Setting( key )
+	return E.Config.ClassSetting( ClassBar.displayClass, key )
+end
+
 local function _settingNum( key, default, lo, hi )
-	local v = E.Config.profile and E.Config.profile[ key ]
+	local v = ClassBar.Setting( key )
 	if type( v ) ~= "number" then return default end
 	if lo and v < lo then v = lo end
 	if hi and v > hi then v = hi end
@@ -25,19 +29,14 @@ function ClassBar.ApplyClassBarFont( w )
 end
 
 -- Effective pip width / height for a variable, with the user scale applied.
--- effPipW takes an optional pre-computed override (the dynamic-class shared
--- width, which is already scaled at its source) and passes it through as-is.
-function ClassBar.EffPipW( varName, override )
-	if override then return override end
-	local base = (varName and ClassBar.VAR_PIP_W[ varName ]) or ClassBar.PIP_W
-	return math.max( 4, math.floor( base * ClassBar._wScale() + 0.5 ) )
+function ClassBar.EffPipW()
+	return math.max( 4, math.floor( ClassBar.PIP_W * ClassBar._wScale() + 0.5 ) )
 end
-function ClassBar.EffPipH( varName )
-	local base = (varName and ClassBar.VAR_PIP_H[ varName ]) or ClassBar.PIP_H
-	return math.max( 4, math.floor( base * ClassBar._hScale() + 0.5 ) )
+
+function ClassBar.EffPipH()
+	return math.max( 4, math.floor( ClassBar.PIP_H * ClassBar._hScale() + 0.5 ) )
 end
--- Last dims applied to the live rows; a mismatch in refreshClassBar forces a
--- rebuild so resized pips / re-sized text actually take effect.
+
 ClassBar._lastWScale, ClassBar._lastHScale, ClassBar._lastFontSize = nil, nil, nil
 
 -- Last outer size pushed to wtClassBar. SetPlacementPlain is already size-
@@ -67,15 +66,17 @@ function ClassBar.AvatarClassName()
 end
 
 function ClassBar.ClassBarVars()
-	local cls = ClassBar.AvatarClassName()
-	if E.TestMode.active and E.TestMode.active.class and not (ClassBar.CLASS_VARS[ cls ] and ClassBar.CLASS_VARS[ cls ][ 1 ]) then
-		return { "Drive" }
-	end
-	return cls and ClassBar.CLASS_VARS[ cls ] or {}
+	return ClassBar.CLASS_VARS[ ClassBar.AvatarClassName() ] or {}
 end
 
--- Use the same class mapping and synthetic counters as the class bar.
 function ClassBar.NpClassResource()
+	-- Preserve the existing combined priest counter on target plates.
+	local faith, zeal = ClassBar.resources.PriestFaith, ClassBar.resources.PriestZeal
+	if zeal then
+		local step = faith and faith.maxValue or 3
+		local limit = zeal.maxValue * step
+		return math.min( limit, zeal.value * step + (faith and faith.value or 0) ) .. "/" .. limit
+	end
 	for _, name in ipairs( ClassBar.ClassBarVars() ) do
 		-- Plate repaints can run without a resource event.
 		local info = ClassBar.resources[ name ]
@@ -88,5 +89,3 @@ end
 function ClassBar.FadedColor( c )
 	return { r = c.r, g = c.g, b = c.b, a = ClassBar.EMPTY_ALPHA }
 end
-
--- Tear down a row's pips so we can rebuild after a maxValue change.

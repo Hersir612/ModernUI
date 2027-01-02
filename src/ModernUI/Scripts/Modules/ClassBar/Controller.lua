@@ -26,198 +26,178 @@ function ClassBar.BindClassBar()
 	ClassBar.wtClassBar:Show(false)
 end
 
-local function paintRows( vars, infos, hasBarriers, barriersList )
-	-- Resize the bar to fit the widest row (+ padding + barriers row).
-	-- Each pip row computes its own width from row.pipW × pip count, since
-	-- some classes (stalker) override pipW for narrow strip-style segments.
-	local maxRowW = 0
-	for _, row in pairs( ClassBar._rows ) do
-		if row and row.pips and #row.pips > 0 then
-			local pipW = row.pipW or ClassBar.EffPipW( nil )
-			local rowW = #row.pips * pipW + math.max( 0, #row.pips - 1 ) * ClassBar.PIP_GAP
-			-- Account for group gaps if the row has them.
-			if (row.groupSize or 0) > 0 and (row.groupGap or 0) > 0 then
-				local groupBoundaries = math.max( 0, math.floor( (#row.pips - 1) / row.groupSize ) )
-				rowW = rowW + groupBoundaries * row.groupGap
-			end
-			if rowW > maxRowW then maxRowW = rowW end
-		end
-	end
-	-- Bar-kind rows + barriers each occupy a full row width; reserve at
-	-- least 3 default-width cells of pip-space if no pip row exists.
-	local hasBarRow = false
-	for _, row in pairs( ClassBar._rows ) do
-		if row and row.kind == "bar" then hasBarRow = true; break end
-	end
-	if (hasBarriers or hasBarRow) and maxRowW == 0 then
-		maxRowW = 3 * ClassBar.EffPipW( nil ) + 2 * ClassBar.PIP_GAP
-	end
-	local needW    = ClassBar.PADDING * 2 + maxRowW
-	-- Sum each rendered row's actual pipH so heterogeneous-height rows
-	-- (e.g. stalker's 10px arrow strip alongside a 18px materiel row)
-	-- get correct vertical reservation.
-	local rowCount, pipsH = 0, 0
-	for _, row in pairs( ClassBar._rows ) do
-		if row then
-			rowCount = rowCount + 1
-			pipsH    = pipsH + (row.pipH or ClassBar.EffPipH( nil ))
-		end
-	end
-	if rowCount > 0 then pipsH = pipsH + (rowCount - 1) * ClassBar.ROW_GAP end
-	local needH    = ClassBar.PADDING * 2 + pipsH
-	local fullW    = needW - ClassBar.PADDING * 2
-
-	-- Paint each row from its current value.
-	for _, varName in ipairs( vars ) do
-		local row  = ClassBar._rows[ varName ]
-		local info = infos[ varName ]
-		if row and row.kind == "bar" then
-			if varName == "DruidMana" then
-				-- The colour picker edits its table in place.
-				local c = Config.profile.colors.mpMana
-				local old = row.color
-				if old.r ~= c.r or old.g ~= c.g or old.b ~= c.b or old.a ~= c.a then
-					row.color = { r = c.r, g = c.g, b = c.b, a = c.a }
-					row.barBg:SetBackgroundColor(ClassBar.FadedColor( c ))
-					if row.barFill then row.barFill:SetBackgroundColor(c) end
-				end
-			end
-			ClassBar.PaintBarRow( row, info, fullW )
-		else
-			local val = (type( info ) == "table" and info.value) or 0
-			ClassBar.PaintRow( row, val )
-		end
-	end
-
-	-- Barriers row goes below the last pip row; grow bar height to fit it.
-	local barriersStartY = ClassBar.PADDING + pipsH + (rowCount > 0 and ClassBar.ROW_GAP or 0)
-	local barriersH      = ClassBar.RefreshBarriers( needW, barriersStartY, barriersList )
-	needH = needH + barriersH
-
+local liveSize
+local function resizeBar( w, needW, needH )
 	if ClassBar._lastNeedW ~= needW or ClassBar._lastNeedH ~= needH then
-		local p = ClassBar.wtClassBar:GetPlacementPlain()
-		if type( p ) == "table" and (p.sizeX ~= needW or p.sizeY ~= needH) then
-			p.sizeX, p.sizeY = needW, needH
-			ClassBar.wtClassBar:SetPlacementPlain(p)
-		end
+		local p = w:GetPlacementPlain()
+		p.sizeX, p.sizeY = needW, needH
+		w:SetPlacementPlain( p )
 		ClassBar._lastNeedW, ClassBar._lastNeedH = needW, needH
 	end
-
-	-- Toggle chrome layer + adjust the bar's flat backdrop so they don't
-	-- both render at full alpha.
-	if ClassBar.wtClassBarChrome and ClassBar.wtClassBarChrome.IsValid and ClassBar.wtClassBarChrome:IsValid() then
-		local chromeOn = Config.profile and Config.profile.classBarChrome
-		ClassBar.wtClassBarChrome:Show(chromeOn and true or false)
-		local bg = chromeOn and { r = 0, g = 0, b = 0, a = 0 } or classBarBg()
-		ClassBar.wtClassBar:SetBackgroundColor(bg)
-	end
-
-	ClassBar.wtClassBar:Show(true)
-	if E.Widgets.AssertReactorLocked then E.Widgets.AssertReactorLocked( ClassBar.wtClassBar ) end
 end
 
-function ClassBar.RefreshClassBar()
-	if TestMode.active and TestMode.active.class then TestMode.active.class.now = common.GetAbsTimeMs() end
-	if not ClassBar.wtClassBar then return end
-	-- Respect the all-UI hide (cinematics / EVENT_INTERFACE_TOGGLE). Class
-	-- resource events keep firing during a cutscene; without this guard they'd
-	-- re-show the bar that OnInterfaceToggle just hid.
-	if E.Visibility.uiHidden then ClassBar.wtClassBar:Show(false); return end
-	local vars  = ClassBar.ClassBarVars()
-	local cls   = ClassBar.AvatarClassName()
-	-- hasBarriers needs at least one ACTIVE entry (damage > 0). The raw
-	-- list always reports max-slot count even when nothing's up.
-	local hasBarriers  = false
-	local barriersList = nil
-	if cls == "PALADIN" then
-		barriersList = ClassBar.ReadBarriersList()
-		for _, e in ipairs( barriersList ) do
-			if (e.damage or 0) > 0 then hasBarriers = true; break end
+local function paintRows( infos, timerName, timers, wounds, preview )
+	local width, height = 0, 0
+	for _, row in pairs( ClassBar._rows ) do
+		local n = row.pips and #row.pips or 0
+		if n > 0 then width = math.max( width, n * row.pipW + (n - 1) * ClassBar.PIP_GAP ) end
+		height = height + row.pipH + ClassBar.ROW_GAP
+	end
+	if width == 0 then width = 3 * ClassBar.EffPipW() + 2 * ClassBar.PIP_GAP end
+	for name, row in pairs( ClassBar._rows ) do
+		local cold = name == "EngineerOverheating" and infos[ name ].value < 0
+		local color = ClassBar.ResourceColor( ClassBar.displayClass, cold and "EngineerCooling" or name )
+		local old = row.color
+		if old.r ~= color.r or old.g ~= color.g or old.b ~= color.b or old.a ~= color.a then
+			row.color = E.Formatting.DeepCopy( color )
+			row.lastVal, row.lastPaintedValue = nil, nil
+			if row.barBg then row.barBg:SetBackgroundColor( ClassBar.FadedColor( color ) ) end
 		end
+		if row.kind == "bar" then ClassBar.PaintBarRow( row, infos[ name ], width )
+		else ClassBar.PaintRow( row, infos[ name ].value ) end
 	end
-	-- Decide whether to rebuild rows. We rebuild on count change (spec swap
-	-- or a previously-empty resource gaining data) or maxValue change
-	-- (talent boost) for pip rows. Bar rows are singletons whose layout
-	-- doesn't depend on maxValue.
-	local needsRebuild = false
-	-- A pip-size or font-size change (settings stepper) resizes every pip /
-	-- text widget, so the existing widgets must be recreated — refresh alone
-	-- keeps their old dimensions. Track the last-applied dims and force a
-	-- rebuild on change; also drop the barrier slots so their text re-formats.
-	local wS, hS, fS = ClassBar._wScale(), ClassBar._hScale(), ClassBar._fontSize()
-	if ClassBar._lastWScale ~= wS or ClassBar._lastHScale ~= hS or ClassBar._lastFontSize ~= fS then
-		needsRebuild = true
-		ClassBar.DestroyBarrierSlots()
-		ClassBar._lastWScale, ClassBar._lastHScale, ClassBar._lastFontSize = wS, hS, fS
-	end
-	local existing = 0
-	for _ in pairs( ClassBar._rows ) do existing = existing + 1 end
-	-- Read each active var's resource info exactly once per refresh. Was 2-3x:
-	-- the active-count scan, the maxValue-change check and the paint pass each
-	-- called readResource. The synthetic readers are the costly ones
-	-- (PriestFanaticism = 2x GetVariableInfo, StalkerArrows = GetStalkerCartridge),
-	-- so caching their result -- not the raw C call -- is what pays off.
-	local infos = {}
-	for _, varName in ipairs( vars ) do
-		infos[ varName ] = ClassBar.ReadResource( varName )
-	end
-	ClassBar.resources = infos
-	-- Active count = vars that currently produce data. Filtered-out vars
-	-- (e.g. stalker cartridges before any charge) shouldn't be counted.
-	local activeCount = 0
-	for _, varName in ipairs( vars ) do
-		local info = infos[ varName ]
-		if type( info ) == "table" then
-			if ClassBar.RenderKind( varName ) == "bar" or (info.maxValue and info.maxValue > 0) then
-				activeCount = activeCount + 1
-			end
-		end
-	end
-	if activeCount == 0 and not hasBarriers then
-		ClassBar.DestroyBarrierSlots()
-		for varName, row in pairs( ClassBar._rows ) do
-			ClassBar.DestroyRow( row )
-			ClassBar._rows[ varName ] = nil
-		end
-		ClassBar.wtClassBar:Show(false)
+	local startY = ClassBar.PADDING + height
+	local extra = ClassBar.RefreshBarriers( width, startY, timerName, timers )
+	extra = extra + ClassBar.RefreshWoundTimeline( width, startY, wounds, preview )
+	if extra > 0 then height = height + extra else height = height - ClassBar.ROW_GAP end
+	local w = ClassBar.wtClassBar
+	if height <= 0 then
+		ClassBar.HideClassBarTooltip( ClassBar )
+		w:Show( false )
 		return
 	end
-	if existing ~= activeCount then
-		needsRebuild = true
-	else
-		for _, varName in ipairs( vars ) do
-			local row = ClassBar._rows[ varName ]
-			if row and ClassBar.RenderKind( varName ) == "pips" then
-				local info = infos[ varName ]
-				local maxV = (type( info ) == "table" and info.maxValue) or 0
-				if row.maxValue ~= maxV then needsRebuild = true; break end
+	local needW, needH = width + 2 * ClassBar.PADDING, height + 2 * ClassBar.PADDING
+	resizeBar( w, needW, needH )
+	local chrome = ClassBar.Setting( "classBarChrome" )
+	if ClassBar.wtClassBarChrome then ClassBar.wtClassBarChrome:Show( chrome == true ) end
+	w:SetBackgroundColor( chrome and { r = 0, g = 0, b = 0, a = 0 } or classBarBg() )
+	w:Show( true )
+	if E.Widgets.AssertReactorLocked then E.Widgets.AssertReactorLocked( w ) end
+end
+
+local function render( class, snapshot, preview )
+	if E.Visibility.uiHidden then ClassBar.wtClassBar:Show( false ); return end
+	local panel = Config.ClassPanel( class )
+	local vars = ClassBar.CLASS_VARS[ class ] or {}
+	local infos, timerName, timers, wounds = {}, ClassBar.timed[ class ], nil, nil
+	if preview or not (panel and panel.stock) then
+		for _, name in ipairs( vars ) do
+			if not (panel and panel.hidden and panel.hidden[ name ]) then
+				if name == timerName then timers = snapshot[ name ]
+				elseif ClassBar.RenderKind( name ) == "timeline" then wounds = snapshot[ name ]
+				else infos[ name ] = snapshot[ name ] end
 			end
 		end
 	end
-	if needsRebuild then ClassBar.RebuildAllRows( vars, infos ) end
-
-	paintRows( vars, infos, hasBarriers, barriersList )
-end
-
--- The avatar variables any class bar reads: every CLASS_VARS name, plus the
--- two the priest's synthetic fanaticism is built from. Built once.
-local _barVars = { PriestFaith = "PRIEST", PriestZeal = "PRIEST" }
-for class, names in pairs( ClassBar.CLASS_VARS ) do
-	for _, name in ipairs( names ) do _barVars[ name ] = class end
-end
-
--- ADDED and VALUE_CHANGED both carry sysName. They fire for
--- every game-design variable of the avatar, not only the class resources; a
--- change of one no bar reads repaints nothing (a full refreshClassBar re-read
--- and re-laid out the whole bar for it). Without a sysName, refresh anyway.
-function ClassBar.OnVariableValueChanged( params )
-	if ClassBar._classCache == "DRUID" then return end
-	local name = params and params.sysName
-	if name ~= nil then
-		local class = _barVars[ name ]
-		if not class or (ClassBar._classCache and ClassBar._classCache ~= class) then return end
+	local rebuild = ClassBar.displayClass ~= class
+	ClassBar.displayClass = class
+	local w, h, font = ClassBar._wScale(), ClassBar._hScale(), ClassBar._fontSize()
+	if ClassBar._lastWScale ~= w or ClassBar._lastHScale ~= h or ClassBar._lastFontSize ~= font then
+		rebuild = true
+		ClassBar.DestroyBarrierSlots()
+		ClassBar._lastWScale, ClassBar._lastHScale, ClassBar._lastFontSize = w, h, font
 	end
-	ClassBar.RefreshClassBar()
+	-- Compare identities as well as counts: a spec can exchange two equal-sized rows.
+	for name, row in pairs( ClassBar._rows ) do
+		local info = infos[ name ]
+		if not info or (info.maxValue ~= row.maxValue and (row.kind ~= "bar"
+			or name == "MaterielEnergyType" or ClassBar.RenderKind( name, info.maxValue ) ~= "bar")) then
+			rebuild = true
+		end
+	end
+	for name in pairs( infos ) do
+		if not ClassBar._rows[ name ] then rebuild = true end
+	end
+	if rebuild then ClassBar.RebuildAllRows( vars, infos ) end
+	paintRows( infos, timerName, timers, wounds, preview )
+end
+
+local function refreshLive( class, keepWounds )
+	local previous = ClassBar.resources
+	ClassBar.resources = ClassBar.ReadResources( class, nil, keepWounds and ClassBar.liveClass == class )
+	local changed = ClassBar.liveClass ~= class
+	ClassBar.liveClass = class
+	for _, name in ipairs( ClassBar.CLASS_VARS[ class ] or {} ) do
+		if (previous[ name ] == nil) ~= (ClassBar.resources[ name ] == nil) then changed = true end
+	end
+	if changed then E:SendMessage( "MUI_CLASS_AVAILABILITY" ) end
+end
+
+function ClassBar.RefreshClassBar( liveEvent, keepWounds )
+	if not ClassBar.wtClassBar then return end
+	local class = ClassBar.AvatarClassName()
+	local preview = TestMode.active and TestMode.active.class
+	-- A hidden live panel still participates in mover anchors. Preserve its
+	-- dimensions even if there are no live rows to measure after the sample.
+	if preview and not liveSize then
+		liveSize = ClassBar.wtClassBar:GetPlacementPlain()
+	elseif not preview and liveSize then
+		resizeBar( ClassBar.wtClassBar, liveSize.sizeX, liveSize.sizeY )
+		liveSize = nil
+	end
+	if not preview or liveEvent then refreshLive( class, keepWounds ) end
+	if preview then
+		local selected = preview.className or class or "BARD"
+		preview.now = common.GetAbsTimeMs()
+		render( selected, ClassBar.ReadResources( selected, preview ), preview )
+	else
+		render( class, ClassBar.resources, false )
+	end
+end
+
+-- Pool changes can arrive in bursts. Other resources, the target plate and
+-- the protection buff have independent event sources.
+function ClassBar.OnWoundsChanged()
+	if ClassBar.liveClass ~= "STALKER" then return end
+	local previous = ClassBar.resources.StalkerWounds
+	local info = ClassBar.ReadWounds( nil, previous )
+	ClassBar.resources.StalkerWounds = info
+	local changed = (previous == nil) ~= (info == nil)
+	if changed then E:SendMessage( "MUI_CLASS_AVAILABILITY" ) end
+	if E.Visibility.uiHidden or (TestMode.active and TestMode.active.class) then return end
+	if changed then
+		render( "STALKER", ClassBar.resources, false )
+	elseif ClassBar.timeline then
+		local row = ClassBar.timeline
+		ClassBar.RefreshWoundTimeline( row.width, row.startY, info, false )
+	end
+end
+
+local lastTick = 0
+function ClassBar.ClassBarOnFrameTick( timeMs )
+	local wounds = ClassBar.timeline or ClassBar.resources.StalkerWounds
+	if not (wounds or ClassBar._barrierSlots[ 1 ]) or timeMs - lastTick < 100 or E.Visibility.uiHidden then return end
+	lastTick = timeMs
+	if wounds then ClassBar.TickWounds( timeMs ) end
+	if ClassBar._barrierSlots[ 1 ] then ClassBar.TickBarriers( timeMs ) end
+end
+
+function ClassBar.ExpireTimers( now )
+	if TestMode.active and TestMode.active.class then ClassBar.RefreshClassBar(); return end
+	local class = ClassBar.liveClass
+	local key = ClassBar.timed[ class ]
+	local info = ClassBar.resources[ key ]
+	if not info then return end
+	for i = #info.slots, 1, -1 do
+		local deadline = info.slots[ i ].expiresAt
+		if deadline > 0 and deadline <= now then table.remove( info.slots, i ) end
+	end
+	if #info.slots == 0 then
+		ClassBar.resources[ key ] = nil
+		E:SendMessage( "MUI_CLASS_AVAILABILITY" )
+	end
+	render( class, ClassBar.resources, false )
+end
+
+local owners = {}
+for class, names in pairs( ClassBar.CLASS_VARS ) do
+	for _, name in ipairs( names ) do owners[ name ] = class end
+end
+
+function ClassBar.OnVariableValueChanged( params )
+	local name = params and params.sysName
+	if name and (not owners[ name ] or owners[ name ] ~= ClassBar.AvatarClassName()) then return end
+	ClassBar.RefreshClassBar( true, name ~= nil )
 	if Config.profile and Config.profile.npClassResources then E:SendMessage( "MUI_RESOURCES_CHANGED" ) end
 end
 
@@ -232,62 +212,10 @@ function ClassBar.OnVariableRemoved( params )
 	end
 end
 
--- EVENT_AVATAR_BARRIERS_CHANGED has no params; just re-read GetBarriersInfo
--- and let refreshClassBar re-layout. Cheap enough to do every barriers tick.
-function ClassBar.OnAvatarBarriersChanged( _params )
-	ClassBar.RefreshClassBar()
-end
-
--- EVENT_TALENTS_CHANGED: spec changed — variable set + maxValues may shift.
--- Force a full rebuild on next refresh.
-function ClassBar.OnTalentsChanged( _params )
-	for varName, row in pairs( ClassBar._rows ) do
-		ClassBar.DestroyRow( row )
-		ClassBar._rows[ varName ] = nil
-	end
-	ClassBar.RefreshClassBar()
-end
-
--- Lightweight tick called from Init.lua's OnFrame: only updates each visible
--- slot's fill width based on remainingTimeMs / avatar.GetBarriersDelay().
--- Skips full bar layout. Throttled to ~10Hz, which is smooth enough for the
--- shrinking-bar visual without being expensive.
-local _classBarTickMs = 0
-local CLASSBAR_TICK_MS = 100
-function ClassBar.ClassBarOnFrameTick( timeMs )
-	if not ClassBar._barrierSlots[ 1 ] then return end
-	if ClassBar.AvatarClassName() ~= "PALADIN" then return end
-	if (timeMs - _classBarTickMs) < CLASSBAR_TICK_MS then return end
-	_classBarTickMs = timeMs
-	-- The fill width now drains in the engine (PlayResizeEffect set up in
-	-- refreshBarriers); this tick only advances each active slot's "%.1f"
-	-- countdown from the stored expiresAt — no engine reads, no fill writes,
-	-- no per-tick sort (barrier order is stable between barriers events).
-	local now = common.GetAbsTimeMs()
-	for i = 1, #ClassBar._barrierSlots do
-		local slot = ClassBar._barrierSlots[ i ]
-		if slot and (slot.expiresAt or 0) > 0
-		and slot.timeText and slot.timeText.IsValid and slot.timeText:IsValid() then
-			local rem = slot.expiresAt - now
-			if rem < 0 then rem = 0 end
-			local key = math.floor( rem / 100 )
-			if slot.lastTimeKey ~= key then
-				slot.lastTimeKey = key
-				slot.timeText:SetVal("text", userMods.ToWString( string.format( "%.1f", rem / 1000 ) ))
-			end
-		end
-	end
-end
-
--- Called from OnAvatarCreated in Init.lua so the cache and the bar pick up
--- the freshly-loaded character.
 function ClassBar.RefreshClassBarOnAvatarCreated()
-	ClassBar._classCache, ClassBar.resources, ClassBar.variableIds = nil, {}, {}
-	if UnitEvents.SyncPlayerManaEvent then UnitEvents.SyncPlayerManaEvent( UnitEvents.RoleFrame( "player" ), ClassBar.AvatarClassName() ) end
-	for varName, row in pairs( ClassBar._rows ) do
-		ClassBar.DestroyRow( row )
-		ClassBar._rows[ varName ] = nil
-	end
-	ClassBar.DestroyBarrierSlots()
-	ClassBar.RefreshClassBar()
+	ClassBar.ResetWoundTimeline()
+	lastTick = 0
+	ClassBar._classCache, ClassBar.variableIds = nil, {}
+	UnitEvents.SyncPlayerManaEvent( UnitEvents.RoleFrame( "player" ), ClassBar.AvatarClassName() )
+	ClassBar.RefreshClassBar( true )
 end

@@ -33,11 +33,12 @@
 
 local AceGUI = LibStub("AceGUI-Allods")
 if not AceGUI then return end
+if (AceGUI._factoryRevision or 0) >= 1 then return AceGUI end
 
 local assert, type, next, ipairs, pairs = assert, type, next, ipairs, pairs
 
 ----------------------------------------------------------------- WidgetFactory
-local WidgetFactory = {}
+local WidgetFactory = AceGUI.WidgetFactory or {}
 WidgetFactory.__index = WidgetFactory
 
 local DEFAULT_HARD_LIMIT = 100
@@ -115,6 +116,10 @@ end
 function WidgetFactory:Boost(name, count)
 	local pool = name and self.pools[name]
 	if not pool or not count or count < 1 then return end
+	-- Never borrow more than can be returned. Active widgets still count
+	-- against the hard limit, including those held by other lists.
+	count = math.min(count, pool.cacheLimit, pool.c + pool.limit - pool.t)
+	if count <= pool.c then return end
 	local made = {}
 	for i = 1, count do made[i] = self:Get(name) end
 	for i = 1, count do self:Store(made[i]) end
@@ -142,7 +147,7 @@ function WidgetFactory:DropCache(name)
 end
 
 ------------------------------------------------------------------ DynamicList
-local DynamicList = {}
+local DynamicList = AceGUI.DynamicList or {}
 DynamicList.__index = DynamicList
 
 -- hooks (optional): { onAdd = function(widget, id), onRemove = function(widget, id) }
@@ -193,16 +198,32 @@ end
 
 -- Diff the current set against `ids`: add missing, remove extras (AddList+Intersect).
 function DynamicList:SetList(ids, name)
-	local present = {}
+	local present, needed = {}, 0
 	for _, id in ipairs(ids) do
+		if not self.byId[id] and not present[id] then needed = needed + 1 end
 		present[id] = true
-		self:Add(id, name)
 	end
 	-- collect-then-remove (don't mutate byId mid-iteration)
 	local stale = {}
 	for id in pairs(self.byId) do
 		if not present[id] then stale[#stale + 1] = id end
 	end
+	-- Preserve AddList+Intersect hook order whenever both sets fit. When
+	-- the pool is full, recycle just enough obsolete rows before adding.
+	local pool = self.factory.pools[name]
+	if pool and needed > pool.limit - pool.t + pool.c then
+		local shortage = needed - (pool.limit - pool.t + pool.c)
+		local recyclable = {}
+		for _, id in ipairs(stale) do
+			if self.factory.poolOf[self.byId[id]] == pool then
+				recyclable[#recyclable + 1] = id
+				if #recyclable == shortage then break end
+			end
+		end
+		assert(#recyclable == shortage, "DynamicList:SetList: template limit exceeded")
+		for _, id in ipairs(recyclable) do self:Remove(id) end
+	end
+	for _, id in ipairs(ids) do self:Add(id, name) end
 	for _, id in ipairs(stale) do self:Remove(id) end
 	return present
 end
@@ -214,6 +235,7 @@ function DynamicList:RemoveAll()
 end
 
 ----------------------------------------------------------------------- export
+AceGUI._factoryRevision = 1
 AceGUI.WidgetFactory = WidgetFactory
 AceGUI.DynamicList = DynamicList
 

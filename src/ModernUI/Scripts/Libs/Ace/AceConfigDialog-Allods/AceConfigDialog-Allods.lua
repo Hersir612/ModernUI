@@ -43,7 +43,7 @@
 --   p:Close(appName, root)
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceConfigDialog-Allods", 2
+local MAJOR, MINOR = "AceConfigDialog-Allods", 3
 local AceConfigDialog = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceConfigDialog then return end
 
@@ -62,7 +62,11 @@ local function acdDiag(msg)
 end
 
 AceConfigDialog.OpenFrames = AceConfigDialog.OpenFrames or {}
-local frameOwners = {}
+-- Older versions kept ownership private to Close. Let that function dispose
+-- windows already open at the upgrade, notably caller-supplied containers.
+local legacyClose = not AceConfigDialog._frameOwners and AceConfigDialog.Close
+AceConfigDialog._frameOwners = AceConfigDialog._frameOwners or {}
+local frameOwners = AceConfigDialog._frameOwners
 AceConfigDialog.DefaultSizes = AceConfigDialog.DefaultSizes or {}
 -- Per-app navigation state (which sub-group a tab/tree/select selector last showed),
 -- persisted ACROSS Close+Open. A value-set rebuild (debounced Close+Open) would
@@ -100,8 +104,14 @@ end
 
 ----------------------------------------------------------------- widget provider
 -- A no-op default so the library is usable before a real provider is bound.
-local nullProvider = setmetatable({}, { __index = function() return function() end end })
-AceConfigDialog.provider = AceConfigDialog.provider or nullProvider
+local nullProvider = AceConfigDialog._nullProvider or {}
+AceConfigDialog._nullProvider = nullProvider
+-- The previous no-op provider synthesised a new closure for every lookup.
+local previous = AceConfigDialog.provider
+if not previous or (legacyClose and type(previous) == "table" and not next(previous)
+	and previous.CreateWindow ~= previous.CreateWindow) then
+	AceConfigDialog.provider = nullProvider
+end
 
 function AceConfigDialog:SetWidgetProvider(provider)
 	self.provider = provider or nullProvider
@@ -453,12 +463,19 @@ local function makeAceGUIProvider(AceGUI)
 	-- every Add* opts table for a future tooltip-style surface.
 	-- modal confirmation for opts with confirm=true/func/string (ACD calls this
 	-- through wrapConfirm before committing set/func)
-	function P:Confirm(text, onAccept)
+	function P:Confirm(text, onAccept, owner)
 		local f = AceGUI:Create("Frame")
 		f:SetTitle("?"); f:SetStatusText("")
 		f:SetWidth(320); f:SetHeight(150); f:SetLayout("List")
 		f.LayoutAutoHeight = false
-		local function close() AceGUI:Release(f) end
+		if owner then
+			owner.confirmations = owner.confirmations or {}
+			owner.confirmations[f] = true
+		end
+		local function close()
+			if owner then owner.confirmations[f] = nil end
+			AceGUI:Release(f)
+		end
 		f:SetCallback("OnClose", close)
 		-- Open (materialize) the frame BEFORE adding children — a child added to
 		-- an unmaterialized parent can't materialize and renders blank.
@@ -500,16 +517,30 @@ local function makeAceGUIProvider(AceGUI)
 		local lines = (n <= cpl) and 1 or math.ceil(n / cpl)
 		if lines > 1 and w.SetHeight then w:SetHeight((base or 0) + lines * LINE_H + BASE_H) end
 	end
+	-- Share the commit callback. Release clears userdata on pooled widgets.
+	-- Keep the zero-argument reload function used by consumers like ModernUI.
+	local function commitValue(widget, _, ...)
+		local set = widget.userdata._acdSet
+		if set and set(...) == false and widget._acdReload then widget._acdReload() end
+	end
+	local function bindValue(widget, o, event)
+		widget.userdata._acdSet = o.set
+		widget:SetCallback(event or "OnValueChanged", commitValue)
+	end
 	function P:AddToggle(parent, o)
 		local cb = AceGUI:Create("CheckBox")
 		cb:SetLabel(tostring(o.name or "")); applyWidth(cb, o); cb:SetTooltipText(o.name, o.desc)
 		-- tri-state (BigWigs master): get() may return nil (partial); pass it through.
 		if o.tristate and cb.SetTriState then cb:SetTriState(true) end
 		if o.image and cb.SetImage then cb:SetImage(o.image) end   -- иконка способности (BigWigs)
-		local function rd() if o.tristate then return o.get and o.get() else return o.get and o.get() and true or false end end
-		cb:SetValue(rd()); cb:SetDisabled(o.disabled)
-		cb:SetCallback("OnValueChanged", function(_, _, v) if o.set then o.set(v) end end)
-		cb._acdReload = function() cb:SetValue(rd()) end
+		cb._acdReload = function()
+			local value = o.get and o.get()
+			if not o.tristate then value = value and true or false end
+			cb:SetValue(value)
+		end
+		cb._acdReload()
+		cb:SetDisabled(o.disabled)
+		bindValue(cb, o)
 		fitHeight(cb, o.name, 0)
 		add(parent, cb)
 	end
@@ -523,7 +554,7 @@ local function makeAceGUIProvider(AceGUI)
 		if o.isPercent and sl.SetIsPercent then sl:SetIsPercent(true) end
 		sl:SetSliderValues(o.min or 0, o.max or 100, o.step or 1)
 		sl:SetValue(o.get and o.get() or (o.min or 0)); sl:SetDisabled(o.disabled)
-		sl:SetCallback("OnValueChanged", function(_, _, v) if o.set then o.set(v) end end)
+		bindValue(sl, o)
 		sl._acdReload = function() sl:SetValue(o.get and o.get() or (o.min or 0)) end
 		add(parent, sl)
 	end
@@ -531,16 +562,7 @@ local function makeAceGUIProvider(AceGUI)
 		local dd = AceGUI:Create("Dropdown")
 		dd:SetLabel(tostring(o.name or "")); applyWidth(dd, o); dd:SetDisabled(o.disabled); dd:SetTooltipText(o.name, o.desc)
 		dd:SetList(o.values or {})
-		if o.multi then
-			dd:SetMultiselect(true)
-			if o.get and type(o.values) == "table" then
-				for k in pairs(o.values) do dd:SetItemValue(k, o.get(k) and true or false) end
-			end
-			dd:SetCallback("OnValueChanged", function(_, _, key, on) if o.set then o.set(key, on) end end)
-		else
-			if o.get then dd:SetValue(o.get()) end
-			dd:SetCallback("OnValueChanged", function(_, _, key) if o.set then o.set(key) end end)
-		end
+		if o.multi then dd:SetMultiselect(true) end
 		dd._acdReload = function()
 			if o.multi then
 				if o.get and type(o.values) == "table" then
@@ -548,6 +570,8 @@ local function makeAceGUIProvider(AceGUI)
 				end
 			elseif o.get then dd:SetValue(o.get()) end
 		end
+		dd._acdReload()
+		bindValue(dd, o)
 		add(parent, dd)
 	end
 	function P:AddInput(parent, o)
@@ -556,8 +580,8 @@ local function makeAceGUIProvider(AceGUI)
 		-- Ace3: input.multiline may be true or a line count.
 		if o.multiline and eb.SetNumLines then eb:SetNumLines(type(o.multiline) == "number" and o.multiline or 4) end
 		eb:SetText(o.get and tostring(o.get() or "") or ""); eb:SetDisabled(o.disabled)
-		eb:SetCallback("OnEnterPressed", function(_, _, text) if o.set then o.set(text) end end)
 		eb._acdReload = function() eb:SetText(o.get and tostring(o.get() or "") or "") end
+		bindValue(eb, o, "OnEnterPressed")
 		add(parent, eb)
 	end
 	function P:AddColor(parent, o)
@@ -565,7 +589,7 @@ local function makeAceGUIProvider(AceGUI)
 		cp:SetLabel(tostring(o.name or "")); applyWidth(cp, o); cp:SetDisabled(o.disabled); cp:SetTooltipText(o.name, o.desc)
 		cp:SetHasAlpha(o.hasAlpha and true or false)
 		if o.get then local r, g, b, a = o.get(); cp:SetColor(r, g, b, a) end
-		cp:SetCallback("OnValueConfirmed", function(_, _, r, g, b, a) if o.set then o.set(r, g, b, a) end end)
+		bindValue(cp, o, "OnValueConfirmed")
 		cp._acdReload = function() if o.get then local r, g, b, a = o.get(); cp:SetColor(r, g, b, a) end end
 		add(parent, cp)
 	end
@@ -595,6 +619,10 @@ local function makeAceGUIProvider(AceGUI)
 		reflow(root)
 	end
 	function P:Close(appName, w, owner)
+		if owner and owner.confirmations then
+			for popup in pairs(owner.confirmations) do AceGUI:Release(popup) end
+			owner.confirmations = nil
+		end
 		if owner and owner.external then
 			-- Preserve siblings added by the caller before or after Open.
 			for i = #w.children, 1, -1 do
@@ -655,6 +683,7 @@ end
 
 local function makeSet(info, opt, appName)
 	return function(...)
+		if info.disabled or not AceConfigRegistry._validateValue(info, ...) then return false end
 		local s = opt.set or info.set
 		local h = opt.handler or info.handler
 		if type(s) == "function" then s(info, ...)
@@ -666,11 +695,13 @@ end
 
 local function makeFunc(info, opt, appName)
 	return function(...)
+		if info.disabled then return false end
 		local f = opt.func or info.func
 		local h = opt.handler or info.handler
 		if type(f) == "function" then f(info, ...)
 		elseif type(f) == "string" and h and type(h[f]) == "function" then h[f](h, info, ...) end
 		AceConfigRegistry:NotifyChange(appName)
+		if info.refreshPage then info.refreshPage() end
 	end
 end
 
@@ -684,12 +715,17 @@ end
 local function childInfo(info, child, key)
 	local n = info.depth or 0
 	local ci = {
+		-- Seed the common group/tab/leaf path in the array part.
+		info[1], info[2], info[3],
 		depth = n + 1, options = info.options, appName = info.appName,
 		uiType = "dialog", uiName = MAJOR, option = child, type = child.type,
 		handler = child.handler or info.handler, get = child.get or info.get,
-		set = child.set or info.set, func = child.func or info.func, arg = child.arg or info.arg,
+		set = child.set or info.set, func = child.func or info.func, arg = child.arg,
+		validate = child.validate, parentDisabled = info.disabled, owner = info.owner,
 	}
-	for i = 1, n do ci[i] = info[i] end
+	if ci.arg == nil then ci.arg = info.arg end
+	if ci.validate == nil then ci.validate = info.validate end
+	for i = 4, n do ci[i] = info[i] end
 	ci[n + 1] = key
 	return ci
 end
@@ -705,12 +741,16 @@ local function pathKey(info)
 	return tconcat(t, "\001")
 end
 
-local function sortedKeys(args)
-	local keys = {}
-	for k in pairs(args) do keys[#keys + 1] = k end
+local function sortedKeys(args, info)
+	local keys, order = {}, {}
+	for k, child in pairs(args) do
+		keys[#keys + 1] = k
+		local rank = child.order
+		if type(rank) == "function" then rank = rank(childInfo(info, child, k)) end
+		order[k] = rank or 100
+	end
 	tsort(keys, function(a, b)
-		local oa = args[a].order or 100
-		local ob = args[b].order or 100
+		local oa, ob = order[a], order[b]
 		if oa == ob then return tostring(a) < tostring(b) end
 		return oa < ob
 	end)
@@ -746,22 +786,32 @@ local function wrapConfirm(p, info, child, name, fn)
 		if not text then return fn(...) end
 		local args = { ... }
 		local n = select("#", ...)
-		p:Confirm(text, function() fn(unpack(args, 1, n)) end)
+		local owner = info.owner
+		p:Confirm(text, function()
+			if not owner or frameOwners[info.appName] == owner then fn(unpack(args, 1, n)) end
+		end, owner)
 	end
 end
 
+local providerMethod = {
+	header = "AddLabel", description = "AddLabel", toggle = "AddToggle", range = "AddRange",
+	select = "AddSelect", multiselect = "AddSelect", input = "AddInput", keybinding = "AddInput",
+	color = "AddColor", execute = "AddExecute",
+}
 local function renderNode(p, parent, child, info, key, appName)
 	local t = child.type
+	if providerMethod[t] and not p[providerMethod[t]] then return end
 	local name = resolveScalar(info, child, "name")
 	local desc = resolveScalar(info, child, "desc")
-	local disabled = isDisabled(info, child)
+	local disabled = info.parentDisabled or isDisabled(info, child)
+	info.disabled = disabled
 	-- sizing hints for flow-capable providers ("half"/"normal"/"double"/"full"/
 	-- multiplier in `width`, absolute px in `customWidth` — the ACH convention)
 	local width = resolveScalar(info, child, "width")
 	local customWidth = child.customWidth
 
 	if t == "group" then
-		local container = p:CreateGroup(parent, { name = name, inline = child.inline, path = info })
+		local container = p.CreateGroup and p:CreateGroup(parent, { name = name, inline = child.inline, path = info })
 		-- Perf: pause the box's per-add Flow re-layout while filling it (same O(N^2)
 		-- as the leaf canvas); the final pass below does the single real layout.
 		if container and container.PauseLayout then container:PauseLayout() end
@@ -782,7 +832,7 @@ local function renderNode(p, parent, child, info, key, appName)
 			set = wrapConfirm(p, info, child, name, makeSet(info, child, appName)) })
 	elseif t == "range" then
 		p:AddRange(parent, { name = name, desc = desc, disabled = disabled, width = width, customWidth = customWidth,
-			min = child.min, max = child.max, step = child.step,
+			min = child.min, max = child.max, step = child.step, isPercent = child.isPercent,
 			get = makeGet(info, child), set = wrapConfirm(p, info, child, name, makeSet(info, child, appName)) })
 	elseif t == "select" then
 		local values = child.values
@@ -811,7 +861,7 @@ local function renderNode(p, parent, child, info, key, appName)
 end
 
 function renderGroup(p, parent, options, info, appName, skipGroups, keys)
-	for _, key in ipairs(keys or sortedKeys(options.args)) do
+	for _, key in ipairs(keys or sortedKeys(options.args, info)) do
 		local child = options.args[key]
 		local ci = not (skipGroups and child.type == "group") and childInfo(info, child, key)
 		if ci and not isHidden(ci, child) then
@@ -820,6 +870,8 @@ function renderGroup(p, parent, options, info, appName, skipGroups, keys)
 			if child.refreshPage and parent and parent.userdata and parent.ReleaseChildren
 				and p.FinishScrollPane and common and common.DelayedCall then
 				ci.refreshPage = function()
+					local owner = ci.owner
+					if owner and frameOwners[appName] ~= owner then return end
 					if parent.userdata.pendingRefresh then return end
 					-- Release clears userdata even when a pooled canvas is reused.
 					local token = {}
@@ -827,6 +879,12 @@ function renderGroup(p, parent, options, info, appName, skipGroups, keys)
 					common.DelayedCall(1, function()
 						if parent.userdata.pendingRefresh ~= token then return end
 						parent.userdata.pendingRefresh = nil
+						if owner and frameOwners[appName] ~= owner then return end
+						if owner and owner.external and AceConfigDialog.OpenFrames[appName] == parent then
+							-- Closing the embedded view releases only its own controls.
+							AceConfigDialog:Open(appName, parent)
+							return
+						end
 						if parent.PauseLayout then parent:PauseLayout() end
 						parent:ReleaseChildren()
 						renderGroup(p, parent, options, info, appName, skipGroups)
@@ -842,9 +900,11 @@ end
 -- Sort once per build. Only resolve navigable children here. A selection
 -- builds its own page afresh so dynamic visibility and order stay live.
 function renderGroupContents(p, host, group, info, appName, scrollLeaf)
-	local keys = sortedKeys(group.args)
+	local keys = sortedKeys(group.args, info)
 	local cg = group.childGroups
-	local navigable = cg == "select" or cg == "tab" or cg == "tree"
+	local navigable = (cg == "select" and p.CreateDropdownGroup)
+		or (cg == "tab" and (p.CreateTabGroup or p.CreateDropdownGroup))
+		or (cg == "tree" and (p.CreateTreeGroup or p.CreateDropdownGroup))
 	local nav, byKey
 	if navigable then
 		for _, key in ipairs(keys) do
@@ -885,6 +945,7 @@ function renderGroupContents(p, host, group, info, appName, scrollLeaf)
 	local function onSelect(value, container)
 		local ci = byKey[value]
 		if not ci then return end
+		ci.disabled = ci.parentDisabled or isDisabled(ci, ci.option)
 		renderGroupContents(p, container, ci.option, ci, appName, paged)
 		if paged and p.DumpPane then p:DumpPane(value, container) end
 	end
@@ -910,7 +971,13 @@ function AceConfigDialog:Open(appName, container)
 	if type(options) ~= "table" then return end
 
 	local p = self:GetProvider()
-	local title = resolveScalar({ options = options }, options, "name") or appName
+	local info = {
+		depth = 0, options = options, appName = appName, uiType = "dialog", uiName = MAJOR,
+		handler = options.handler, get = options.get, set = options.set, func = options.func, arg = options.arg,
+		type = options.type, option = options, validate = options.validate,
+	}
+	info.disabled = isDisabled(info, options)
+	local title = resolveScalar(info, options, "name") or appName
 	-- Re-opening an already-open dialog must REPLACE it, not stack a second window over
 	-- the first — the old one stays full-rect pickable and silently eats clicks.
 	-- The replacement stands where the replaced window stood: a re-open (a resize,
@@ -923,7 +990,8 @@ function AceConfigDialog:Open(appName, container)
 		self:Close(appName)
 	end
 	local width, height = self:GetDefaultSize(appName)
-	local root = container or p:CreateWindow(appName, title, width, height, at)
+	local root = container
+	if not root and p.CreateWindow then root = p:CreateWindow(appName, title, width, height, at) end
 	-- Register the frame BEFORE the risky render: an engine error mid-build is
 	-- not catchable, and an unregistered half-built window could be neither
 	-- Esc-closed nor replaced by the next Open (Close no-ops on OpenFrames).
@@ -933,11 +1001,8 @@ function AceConfigDialog:Open(appName, container)
 			firstChild = container and container.children and (#container.children + 1) }
 	end
 
-	local info = {
-		depth = 0, options = options, appName = appName, uiType = "dialog", uiName = MAJOR,
-		handler = options.handler, get = options.get, set = options.set, func = options.func, arg = options.arg,
-	}
-	renderGroupContents(p, root, options, info, appName)
+	info.owner = frameOwners[appName]
+	if not isHidden(info, options) then renderGroupContents(p, root, options, info, appName) end
 	local owner = frameOwners[appName]
 	if owner and owner.firstChild then
 		for i = owner.firstChild, #root.children do
@@ -946,13 +1011,14 @@ function AceConfigDialog:Open(appName, container)
 		end
 		owner.firstChild = nil
 	end
-	p:Finish(root)
+	if p.Finish then p:Finish(root) end
 	return root
 end
 
 function AceConfigDialog:Close(appName)
 	local root = self.OpenFrames[appName]
 	if root then
+		if not frameOwners[appName] and legacyClose then return legacyClose(self, appName) end
 		-- Clear the entry BEFORE the provider runs: if the release throws, a stale
 		-- entry would make every later Open() re-dial the dead window first (and a
 		-- re-entrant Close from the OnClose cascade is a no-op this way).
@@ -960,7 +1026,7 @@ function AceConfigDialog:Close(appName)
 		local owner = frameOwners[appName]
 		frameOwners[appName] = nil
 		local provider = owner and owner.provider or self:GetProvider()
-		provider:Close(appName, root, owner)
+		if provider.Close then provider:Close(appName, root, owner) end
 	end
 end
 

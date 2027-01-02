@@ -8,7 +8,7 @@
 	<Children>
 		<Item href="AceGUIEditOkCaption.(WidgetTextView).xdb" />
 	</Children>
-	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<BackLayer href="AceGUIEmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
 	<Placement>
 		<QuantumScale>false</QuantumScale>
 		<X><Align>WIDGET_ALIGN_HIGH</Align><Pos>4</Pos><HighPos>4</HighPos><Size>60</Size></X>

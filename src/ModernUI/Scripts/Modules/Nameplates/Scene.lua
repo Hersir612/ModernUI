@@ -190,32 +190,11 @@ local function npQualityMark( id )
 	return npQualityMarks[ unit.GetQuality( id ) ] or ""
 end
 
--- Plate name line. Deliberately NOT Bars.nameTextStr: that one reads
--- settings.showLevel, which belongs to the unit frames, and prepends the group
--- leader marker, which means nothing over a mob head.
-local function npNameStr( id )
-	local nw = object.GetName( id )
-	local s = nw and userMods.FromWString( nw ) or ""
-	if Config.profile.npShowLevel then
-		local lvl = unit.GetLevel( id )
-		if lvl and lvl > 0 then s = s .. " " .. tostring( lvl ) end
-	end
-	return s .. npQualityMark( id )
-end
+-- Unit type already carries the relation, including the neutral NPC case.
+local reaction = { ENEMY_NPC="ColorRed", FRIENDLY_NPC="ColorGreen", NEUTRAL_NPC="ColorYellow" }
 
--- Name colour: a player class colour wins (that is what plates are for),
--- otherwise the level delta, in the CSS classes that actually exist —
--- AllDefinedStyles has no ColorOrange, and a missing class is a silent no-op.
-local function npNameCss( id )
-	if Config.profile.npClassColors and object.IsPlayer( id ) then
-		local c = Units.UnitClass( id )
-		local css = c and c.className and Units.CLASS_CSS[ c.className ]
-		if css then return css end
-	end
-	if not Config.profile.npLevelDiffColor then return "ColorWhite" end
-	local lvl  = unit.GetLevel( id ) or 0
-	local mine = avatar.IsExist() and (unit.GetLevel( avatar.GetId() ) or 0) or 0
-	if lvl <= 0 or mine <= 0 then return "ColorWhite" end
+local function levelColor( lvl, mine )
+	if not Config.profile.npLevelDiffColor or not lvl or not mine or mine <= 0 then return "ColorWhite" end
 	local d = lvl - mine
 	if d >= 5  then return "ColorRed"        end
 	if d >= 3  then return "ColorWarmRed"    end
@@ -225,29 +204,54 @@ local function npNameCss( id )
 	return "ColorGray60"
 end
 
-local _npNameCache = setmetatable( {}, { __mode = "k" } )
-local _npCssCache  = setmetatable( {}, { __mode = "k" } )
 local tints = { ColorWhite=true, ColorRed=true, ColorYellow=true, ColorGreen=true, ColorWarmYellow=true }
 function NP.NameTint( kind )
 	local tint = NP.NpT( kind, "NameTint" )
 	return tints[tint] and tint or nil
 end
 
-function NP.NpSetName( h, str, css )
-	local w = h.nameW
-	if _npNameCache[ w ] ~= str or h.nameUpper ~= h.uppercase then
-		h.nameUpper = h.uppercase
-		_npNameCache[ w ] = str
-		local text = userMods.ToWString( str )
+function NP.NameColor( kind, class, threat )
+	if Config.profile.npThreatMode == "name" and threat then
+		return (threat == "bad" or threat == "healer") and "ColorRed" or "ColorGreen"
+	end
+	return NP.NameTint( kind ) or reaction[kind]
+		or (Config.profile.npClassColors and class and Units.CLASS_CSS[class]) or "ColorWhite"
+end
+
+local function setLevelColor( h, css )
+	if h.levelCss == css then return end
+	h.nameW:SetClassVal( "levelColor", css )
+	h.levelCss = css
+end
+
+-- Cache each tag on its owning handle. Only a change to the visible string
+-- needs another previous-frame measurement. SetFormat invalidates all tags.
+function NP.NpSetName( h, name, css, level, mine, mark )
+	local w, first = h.nameW, h.nameValue == nil
+	mark = mark or ""
+	if h.nameValue ~= name or h.nameUpper ~= h.uppercase then
+		h.nameValue, h.nameUpper = name, h.uppercase
+		local text = userMods.ToWString( name )
 		w:SetVal( "text", h.uppercase and text:ToUpper() or text )
 	end
-	if h.nameText ~= str then
-		h.nameText = str
-		if h.backdrop or h.centerLong then NP.view.nameBackdrop( h ) end
+	if first or h.nameLevel ~= level then
+		h.nameLevel = level
+		h.levelText = level and " " .. tostring( level ) or ""
+		w:SetVal( "level", userMods.ToWString( h.levelText ) )
 	end
-	if _npCssCache[ w ] ~= css then
-		_npCssCache[ w ] = css
+	if first or h.nameMark ~= mark then
+		h.nameMark = mark
+		w:SetVal( "mark", userMods.ToWString( mark ) )
+	end
+	if h.nameCss ~= css then
+		h.nameCss = css
 		w:SetClassVal( "color", css )
+	end
+	setLevelColor( h, reaction[h.unitType] and levelColor( level, mine ) or css )
+	local line = name .. h.levelText .. mark
+	if h.nameText ~= line then
+		h.nameText = line
+		if h.backdrop or h.centerLong then NP.view.nameBackdrop( h ) end
 	end
 end
 
@@ -355,7 +359,7 @@ end
 -- icons. Keep the mark below the target arrow and above all text.
 function NP.MarkerHeight( h, nameOnly, markOnly )
 	if nameOnly and not markOnly and h and h.hasMark then
-		return NP_MARK_W + 2 + math.max( 0, -Config.profile.npNameOffset )
+		return NP_MARK_W + 2
 	end
 	return 0
 end
@@ -367,12 +371,24 @@ function NP.CastHeight()
 		s.npCastIcon ~= "off" and 14 or 0 )
 end
 
+-- The aura band sits above the detail row. Leave the marker its full
+-- height on small aura grids and keep both lines clear of negative offsets.
+function NP.AboveName( h, nameOnly )
+	local s = Config.profile
+	local band = (not nameOnly or s.npAuraNames) and NP.NpAuraHeight() or 0
+	if not nameOnly and h and h.hasMark then
+		band = math.max( band, NP_MARK_W + 2 - NP.TopSpace() )
+	end
+	if h and h.detailText then band = band + NP.rules.detailHeight end
+	return band + math.max( 0, -s.npNameOffset )
+end
+
 -- Only occupied columns count. A non-target can use the resource
 -- margin even when the class resource option is enabled.
 function NP.nameRoom( h, layout )
 	local extras = h.extras
 	local left, right = h.pad, h.pad
-	if h.labelInside then
+	if h.labelInside or h.nameArrows then
 		left, right = 0, 0
 	elseif extras then
 		if extras.BadgeText and extras.BadgeText.on or extras.SampleCC and extras.SampleCC.on then
@@ -499,14 +515,13 @@ local function npMakeRealOps()
 		return h
 	end
 
-	local function setNameFont( h, size, align, inside )
+	local function setNameFont( h, size, align )
 		if not h.nameW then return end
-		if not (h.fontKey or h.backdrop or h.uppercase or size ~= 16 or align ~= "left" or inside) then return end
 		if h.fontKey ~= size or h.fontAlign ~= align then
 			h.fontKey, h.fontAlign = size, align
-			NP.view.font( h.nameW, size, align )
+			NP.view.font( h.nameW, size, align, true )
 			h.nameW:SetPriority( 6 )
-			_npNameCache[ h.nameW ], _npCssCache[ h.nameW ] = nil, nil
+			h.nameValue, h.nameCss, h.levelCss = nil, nil, nil
 		end
 	end
 
@@ -549,6 +564,7 @@ local function npMakeRealOps()
 		h.labelHeight = nameSize + 2
 		h.labelY = (inside and h.barY + math.floor( (h.bh-h.labelHeight)/2 ) or h.nameY) + s.npNameOffset
 		h.labelInside, h.labelAlign = inside, s.npNameAlign
+		h.nameAlign = s.npNameAlign
 		placeHealth( h, s, hpTextOn, inside, nameSize, hpSize )
 	end
 
@@ -585,8 +601,8 @@ local function npMakeRealOps()
 		local icon = NP.NpDebuffIcon()
 		local rowH = icon + 2
 		local markH = NP.MarkerHeight( h, nameOnly, markOnly )
-		local detailH = h.detailText and NP.rules.detailHeight or 0
-		local key = NP.layoutGeneration .. "/" .. (h.unitType or "") .. "/" .. markH .. "/" .. detailH .. "/" .. w .. "/" .. barH .. "/" .. rim .. "/" .. icon
+		local above = NP.AboveName( h, nameOnly )
+		local key = NP.layoutGeneration .. "/" .. (h.unitType or "") .. "/" .. markH .. "/" .. above .. "/" .. w .. "/" .. barH .. "/" .. rim .. "/" .. icon
 			.. "/" .. tostring( hpTextOn and true or false )
 			.. "/" .. tostring( markOnly and true or false )
 			.. "/" .. tostring( nameOnly and true or false )
@@ -600,13 +616,21 @@ local function npMakeRealOps()
 		local pad = NP_NAME_PAD
 		local s = Config.profile
 		local top = NP.TopSpace() + markH
-		local nameY = top + detailH + ((not nameOnly or s.npAuraNames) and NP.NpAuraHeight() or 0)
-		local barY = nameY + NP.NameHeight( h )
+		local nameY = top + above
 		local scale = s.npScaleText and math.min( 1.5, math.max( 0.8, w / NP.NP_BASE_W ) ) or 1
 		local nameSize = math.min( 26, math.floor( nameFont(h) * scale + 0.5 ) )
 		local hpSize = math.floor( s.npHpFont * scale + 0.5 )
 		local inside = s.npNameInside and not nameOnly
-		h.markOnly, h.pad, h.barY, h.bh, h.nameY, h.nameH, h.top = markOnly, pad, barY, barH, nameY, NP.NameHeight( h ), top
+		-- A tall percentage can extend above a thin bar. Keep its top below
+		-- the name, even if a long line reaches into the right margin.
+		local nameH = NP.NameHeight( h )
+		h.hpClearance = 0
+		if hpTextOn and not inside and not nameOnly and s.npShowName then
+			local hpTop = math.floor( (barH - math.max( NP_HPTEXT_H, hpSize+3 ))/2 ) + s.npHpOffset
+			h.hpClearance = math.max( 0, nameSize+2+s.npNameOffset-nameH-hpTop )
+		end
+		local barY = nameY + nameH + h.hpClearance
+		h.markOnly, h.pad, h.barY, h.bh, h.nameY, h.nameH, h.top = markOnly, pad, barY, barH, nameY, nameH, top
 		h.castHeight = NP.CastHeight()
 		h.castY = barY + barH + s.npCastGap
 		h.castFillW = math.floor( (w-4) * s.npCastWidth/100 )
@@ -618,7 +642,7 @@ local function npMakeRealOps()
 		h.barMinimum = not nameOnly and NP.NpT( h.unitType, "NameBackdropWidth" ) == "bar"
 		-- A centered TextView can measure across both margins without first
 		-- flashing the name at the far left or right of the surface.
-		setNameFont( h, nameSize, h.centerLong and "center" or s.npNameAlign, inside )
+		setNameFont( h, nameSize, h.centerLong and "center" or s.npNameAlign )
 		local p = h.w:GetPlacementPlain()
 		if type( p ) == "table" then
 			p.sizeX = NP.NpBoxWidth( w )
@@ -705,23 +729,45 @@ local function npMakeRealOps()
 		end
 	end
 
+	-- Area damage repeats the same percentages across plates. Share the
+	-- converted labels, but never retain arbitrary current-health values.
+	local percentText = {}
 	function ops.setHpText( h, str )
 		if not h.hpText then return end
 		if str and str ~= "" then
-			h.hpText:SetVal( "text", userMods.ToWString( str ) )
+			local text = percentText[ str ]
+			if not text then
+				text = userMods.ToWString( str )
+				if str == "100%" or str:match( "^%d%d?%%$" ) then percentText[ str ] = text end
+			end
+			h.hpText:SetVal( "text", text )
 			npShowPart( h, h.hpText, "hpTextShown", true )
 		else
 			npShowPart( h, h.hpText, "hpTextShown", false )
 		end
 	end
 
+	function ops.recolorLevel( h, mine )
+		if h.nameLevel and reaction[h.unitType] and not h.markOnly then
+			setLevelColor( h, levelColor( h.nameLevel, mine ) )
+		end
+	end
+
+	function ops.paintName( h, id, threat )
+		if not h.nameW then return end
+		local s, npc = Config.profile, reaction[h.unitType]
+		local name = object.GetName( id )
+		local raw = s.npShowLevel and unit.GetLevel( id )
+		local level = raw and raw > 0 and raw or nil
+		local mine = npc and level and s.npLevelDiffColor and avatar.IsExist() and unit.GetLevel( avatar.GetId() )
+		local class = not npc and s.npClassColors and Units.UnitClass( id )
+		local css = NP.NameColor( h.unitType, class and class.className, threat )
+		NP.NpSetName( h, name and userMods.FromWString( name ) or "", css, level, mine, npQualityMark( id ) )
+	end
+
 	function ops.paintStatic( h, id, mode, threat )
 		if h.nameW then
-			local css = NP.NameTint( h.unitType ) or npNameCss( id )
-			if Config.profile.npThreatMode == "name" and threat then
-				css = (threat == "bad" or threat == "healer") and "ColorRed" or "ColorGreen"
-			end
-			NP.NpSetName( h, npNameStr( id ), css )
+			ops.paintName( h, id, threat )
 			h.nameW:Show( not h.markOnly and not h.replaced and (Config.profile.npShowName or h.nameOnlyOn) )
 		end
 		local fill = npFinalFill( id, nil, threat )
@@ -784,11 +830,7 @@ local function npMakeRealOps()
 		local w = fromX - toX
 		if w < 1 then return end
 		h.cut:FinishResizeEffect()
-		local p = h.cut:GetPlacementPlain()
-		if type( p ) == "table" then
-			p.posX, p.sizeX = toX, w
-			h.cut:SetPlacementPlain( p )
-		end
+		h.cut:SetPlacementPlain( { posX = toX, sizeX = w } )
 		-- the colour is a setting: set it when it differs (by value — the
 		-- colour editor changes the table in place), not on every hit
 		local c = Config.profile.colors.npCutaway

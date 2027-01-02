@@ -94,7 +94,7 @@ function Target.RefreshTargetHealth()
 	paintTargetHealth( id )
 end
 
-function Target.RefreshTarget( nowMs )
+function Target.RefreshTarget( nowMs, aurasOnly )
 	if TestMode.active and TestMode.active.target then
 		Auras.UpdateLiveStrip( Target.wtTargetBuffsFrame, Target.wtTargetBuffs, UnitEvents.roleUnit.target,
 			Config.profile.showTargetBuffs and not Config.profile.useStockTarget, Auras.BUFF_MODE_TARGET_SPLIT, nowMs )
@@ -120,13 +120,19 @@ function Target.RefreshTarget( nowMs )
 		if Pvp.RefreshPvpFlagFor then Pvp.RefreshPvpFlagFor( "target" ) end
 		return
 	end
-	Bars.SetUnitName( Target.wtTargetName, id )
-	paintTargetHealth( id )
-	paintTargetMana( id )
 	local showBuffs = not (Config.profile and Config.profile.showTargetBuffs == false)
+	-- Only skip the rest of the frame after a complete paint for this id.
+	-- UnitEvents requests a full paint when a health update is pending.
+	local stripOnly = aurasOnly and _targetPainted == id
+	if not stripOnly then
+		Bars.SetUnitName( Target.wtTargetName, id )
+		paintTargetHealth( id )
+		paintTargetMana( id )
+	end
 	if showBuffs and not (TestMode.active and TestMode.active.buffs) then
 		Auras.RefreshBuffSlots( Target.wtTargetBuffs, id, Auras.BUFF_MODE_TARGET_SPLIT, nil, nil, nil, nowMs )
 	end
+	if stripOnly then return end
 
 	-- Threat indicator: thin red border around the target frame when target's
 	-- target == player (i.e. it's attacking us). Only fires when the player
@@ -216,7 +222,7 @@ function Target.RefreshPet()
 	if Portraits.RefreshPortrait then Portraits.RefreshPortrait( "pet", id ) end
 end
 
-function Target.RefreshToT( nowMs )
+function Target.RefreshToT( nowMs, aurasOnly )
 	if TestMode.active and TestMode.active.tot then return end
 	if not Config.profile.showToT or Config.profile.useStockToT then
 		_totPainted = nil
@@ -225,6 +231,10 @@ function Target.RefreshToT( nowMs )
 		return
 	end
 	local id = UnitEvents.roleUnit.tot
+	if aurasOnly and id and _totPainted == id and object.IsExist( id ) then
+		Auras.RefreshBuffSlots( Target.wtToTBuffs, id, Auras.BUFF_MODE_SPLIT, nil, nil, nil, nowMs )
+		return
+	end
 	_totPainted = Target.RefreshMini( Target.wtToTGroup, Target.wtToTName, Target.wtToTHPBar, Target.wtToTHPFill, Target.wtToTHPText,
 		id, Target.wtToTHPAbsorb ) and id or nil
 	Auras.RefreshBuffSlots( Target.wtToTBuffs, id, Auras.BUFF_MODE_SPLIT, nil, nil, nil, nowMs )
@@ -258,7 +268,7 @@ end
 function Target.OnReactionMuiTargetHpHover( params )
 	if TestMode.active and TestMode.active.target then return end
 	if not params then return end
-	if not params.active then if ClassBar.HideClassBarTooltip then ClassBar.HideClassBarTooltip() end; return end
+	if not params.active then ClassBar.HideClassBarTooltip( Target.wtTargetHPBar ); return end
 	local id = UnitEvents.roleUnit and UnitEvents.roleUnit.target
 	if not id then return end
 	local info = Units.HpInfo( id )
@@ -280,6 +290,6 @@ function Target.OnReactionMuiTargetHpHover( params )
 		txt = string.format( fmt, pct )
 	end
 	if ClassBar.ShowClassBarTooltip then
-		ClassBar.ShowClassBarTooltip( txt, params.x or 0, params.y or 0 )
+		ClassBar.ShowClassBarTooltip( txt, params.x or 0, params.y or 0, nil, Target.wtTargetHPBar )
 	end
 end

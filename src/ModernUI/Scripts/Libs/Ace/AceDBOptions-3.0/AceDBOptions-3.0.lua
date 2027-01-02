@@ -7,13 +7,16 @@
 -- hand-rolled profile UI in ModernUI's Profiles.lua.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "AceDBOptions-3.0", 1
+local MAJOR, MINOR = "AceDBOptions-3.0", 2
 local AceDBOptions = LibStub:NewLibrary(MAJOR, MINOR)
 if not AceDBOptions then return end
 
 local pairs = pairs
 
-AceDBOptions.optionTables = AceDBOptions.optionTables or {}
+-- Keep wrappers installed by consumers for as long as their database lives.
+-- The global cache alone must not root the database through the closures.
+AceDBOptions.optionTables = setmetatable(AceDBOptions.optionTables or {}, { __mode = "kv" })
+for db, options in pairs(AceDBOptions.optionTables) do db._aceDBOptions = options end
 
 local function profileList(db, exclude)
 	local list = db:GetProfiles()
@@ -58,30 +61,35 @@ function AceDBOptions:GetOptionsTable(db, loc)
 				name = function() return T("current") .. db:GetCurrentProfile() end,
 			},
 			choose = {
+				refreshPage = true,
 				order = 20, type = "select", name = T("choose"),
 				get = function() return db:GetCurrentProfile() end,
 				set = function(_, val) db:SetProfile(val) end,
 				values = function() return profileList(db) end,
 			},
 			new = {
+				refreshPage = true,
 				order = 30, type = "input", name = T("new"),
 				desc = T("new_desc"),
 				get = function() return "" end,
 				set = function(_, val) if val and val ~= "" then db:SetProfile(val) end end,
 			},
 			copy = {
+				refreshPage = true,
 				order = 40, type = "select", name = T("copy"),
-				set = function(_, val) db:CopyProfile(val) end,
+				set = function(_, val) db:CopyProfile(val, true) end,
 				values = function() return profileList(db, db:GetCurrentProfile()) end,
 			},
 			delete = {
+				refreshPage = true,
 				order = 50, type = "select", name = T("delete"),
 				confirm = true,
 				confirmText = T("delete_confirm"),
-				set = function(_, val) db:DeleteProfile(val) end,
+				set = function(_, val) db:DeleteProfile(val, true) end,
 				values = function() return profileList(db, db:GetCurrentProfile()) end,
 			},
 			reset = {
+				refreshPage = true,
 				order = 60, type = "execute", name = T("reset"),
 				confirm = true,
 				confirmText = T("reset_confirm"),
@@ -90,6 +98,7 @@ function AceDBOptions:GetOptionsTable(db, loc)
 		},
 	}
 
+	db._aceDBOptions = tbl
 	self.optionTables[db] = tbl
 	return tbl
 end

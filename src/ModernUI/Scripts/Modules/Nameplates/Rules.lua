@@ -260,8 +260,7 @@ function R.details( rec )
 	if not h.w or rec.markOnly then return end
 	local player = rec.utype == "ENEMY_PLAYER" or rec.utype == "FRIENDLY_PLAYER"
 	if s.npClassBadge or s.npQualityBadge then badge( h, id, player ) end
-	NP.view.label( h, "Detail", h.detailText, 2, h.nameY-R.detailHeight, 2*h.pad+h.fullW-4, 12, "center",
-		h.questDetail and "ColorWarmYellow" or nil )
+	NP.view.detail( h )
 	if s.npDistance then
 		local meters = rec.dist and math.floor( rec.dist+0.5 )
 		NP.view.label( h, "Range", meters and tostring(meters).." m", 2, h.nameY, 65, 12, "right" )

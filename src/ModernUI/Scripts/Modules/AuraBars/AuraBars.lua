@@ -219,7 +219,7 @@ local function _applyAura( rec, info, nowMs, side, overrideColor, innerW, revers
 		local timeStr = _fmtAuraTime( rem )
 		if rec.state.timeText ~= timeStr then
 			rec.state.timeText = timeStr
-			rec.time:SetVal("text", userMods.ToWString( timeStr ))
+			Auras.SetTimerText( rec.time, timeStr )
 		end
 	end
 	rec.state.buffId     = info.id
@@ -685,7 +685,7 @@ local function _tickStack( stack, nowMs )
 				local timeStr = _fmtAuraTime( rem )
 				if rec.state.timeText ~= timeStr then
 					rec.state.timeText = timeStr
-					rec.time:SetVal("text", userMods.ToWString( timeStr ))
+					Auras.SetTimerText( rec.time, timeStr )
 				end
 			end
 		end

@@ -141,7 +141,8 @@ function WM.SetOnShowNotification(w, on)
 end
 function WM.Show(w, v) w._shown = v and true or false end
 function WM.IsVisible(w) return w._shown end
-function WM.IsVisibleEx(w) return w._shown end
+function WM.IsVisibleEx(w) return w._shown and (not w._parent or WM.IsVisibleEx(w._parent)) end
+function WM.IsEnabledEx(w) return not w._disabled and (not w._parent or WM.IsEnabledEx(w._parent)) end
 function WM.IsValid(w) return w._valid end
 function WM.GetName(w) return w._name end
 function WM.SetFormat(w, fmt) w._format = fmt.ws end
@@ -203,7 +204,10 @@ function WM.IsEnabled() return true end
 function WM.DNDGetState() return 0 end
 function WM.GetFormat() return nil end
 function WM.GetTransparency() return 1 end
-function WM.GetFade() return 1 end
+function WM.GetFade(w) return w._fade or 1 end
+function WM.SetFade(w, value) w._fade = value end
+function WM.GetTransparentInput(w) return w._transparent or false end
+function WM.SetTransparentInput(w, value) w._transparent = value end
 function WM.GetBackgroundColor() return { r = 1, g = 1, b = 1, a = 1 } end
 function WM.GetForegroundColor() return { r = 1, g = 1, b = 1, a = 1 } end
 
@@ -311,6 +315,12 @@ end
 
 local reactions = {}
 local platesForm = newWidget("Plates")
+local stockStates = {Raid = false, Minimap = true, ContextOvertip = true, Castbar = true, Plates = true}
+local function switchStock(name, enabled)
+	assert(stockStates[name] ~= enabled and stockStates[name] ~= nil, "redundant stock switch " .. name)
+	assert(name ~= "Raid", "Raid was disabled by another addon")
+	stockStates[name] = enabled
+end
 common = engineLib("common", {
 	RegisterReactionHandler = function(h, e)
 		assert(not reactions[e], "duplicate reaction " .. e)
@@ -323,6 +333,15 @@ common = engineLib("common", {
 	GetAbsTimeMs = function() return clockMs end,
 	GetLocalization = function() return "rus" end,
 	GetAddonName = function() return "ModernUI" end,
+	GetStateManagedAddons = function()
+		local addons = {}
+		for name, loaded in pairs(stockStates) do
+			addons[#addons+1] = {name=name, state=loaded and ADDON_STATE_LOADED or ADDON_STATE_NOT_LOADED}
+		end
+		return addons
+	end,
+	StateLoadManagedAddon = function(name) switchStock(name, true) end,
+	StateUnloadManagedAddon = function(name) switchStock(name, false) end,
 	GetAddonSysName = function() return "ModernUI" end,
 	GetAddonMainForm = function(name) return name == "Plates" and platesForm or newWidget(name) end,
 	RegisterEventHandler = function(h, e, f) regs[#regs + 1] = { e = e, h = h, f = f } end,
@@ -442,6 +461,7 @@ object = engineLib("object", {
 })
 
 unit = engineLib("unit", {
+	GetPlayerShardName = function() return { ws = "Realm" } end,
 	GetClass = function(id)
 		local o = obj(id)
 		if o and not o.classUnavailable then return { className = o.class, manaType = 1 } end
@@ -745,8 +765,19 @@ end
 FIRE("EVENT_AVATAR_CREATED", {})
 run(5000, 16)
 
+if arg[1] == "--combat" then
+	assert(loadfile("tests/perf/combat.lua"))(world, addObj, FIRE, frame, scenario, AVATAR, setTarget)
+	return
+end
+
+if arg[1] == "--unit-auras" then
+	assert(loadfile("tests/integration/unit_auras.lua"))(world, setTarget, FIRE, frame, removeBuff, MOB)
+	return
+end
+
 if arg[1] == "--roster" then
 	assert(loadfile("tests/integration/lazy_roster.lua"))(world, addObj, addBuff, frame)
+	assert(loadfile("tests/integration/group_aura_filter.lua"))(world, addObj, addBuff, frame)
 	return
 end
 
@@ -1148,6 +1179,30 @@ do
 		assert(projected[id] and projected[id]._shown, "show all plates up to the cap")
 	end
 
+	-- Exercise the registered level event on the whole visible roster.
+	do
+		local h = E.Nameplates.npRoster:Get(6001).h
+		local neighbor = E.Nameplates.npRoster:Get(6002).h
+		local writes, meter = {}, h.nameW
+		meter.SetVal = function(_, key, value) writes[#writes+1] = key..value.ws end
+		meter.SetClassVal = function(_, key, value) writes[#writes+1] = key..value end
+		assert(meter._format:find("<rs class='color'><r name='mark'/></rs>", 1, true))
+		world.objs[6001].level = 63
+		FIRE("EVENT_UNIT_LEVEL_CHANGED", {unitId=6001})
+		assert(h.nameCss == "ColorRed" and h.levelCss == "ColorWarmRed" and neighbor.levelCss == "ColorYellow")
+		assert(table.concat(writes, "/") == "level 63/levelColorColorWarmRed")
+		writes = {}
+		world.objs[AVATAR].level = 61
+		FIRE("EVENT_UNIT_LEVEL_CHANGED", {unitId=AVATAR})
+		assert(h.levelCss == "ColorWarmYellow" and neighbor.levelCss == "ColorGreen")
+		FIRE("EVENT_UNIT_LEVEL_CHANGED", {unitId=6001})
+		assert(#writes == 1 and writes[1] == "levelColorColorWarmYellow", "no redundant text or class writes")
+		world.objs[6001].level, world.objs[AVATAR].level = 60, 60
+		FIRE("EVENT_UNIT_LEVEL_CHANGED", {unitId=6001})
+		FIRE("EVENT_UNIT_LEVEL_CHANGED", {unitId=AVATAR})
+		meter.SetVal, meter.SetClassVal = nil, nil
+	end
+
 	-- The world reuses an id for a friendly player without reporting the old despawn.
 	local attaches = 0
 	local attach = object.AttachWidget3D
@@ -1268,6 +1323,7 @@ do
 end
 
 dofile("tests/integration/name_backdrop.lua")
+dofile("tests/integration/nameplate_health.lua")
 dofile("tests/integration/plate_preview.lua")
 
 do
@@ -1419,7 +1475,7 @@ do
 	E.Config.profile.groupFrameShowSelf, E.Config.profile.useStockParty = false, true
 	E.Config.profile.groupFrameHorizontal, E.Config.profile.groupAuraTimers = false, true
 	E.Config.profile.groupFrameMana, E.Config.profile.groupFrameHP = true, true
-	E.Config.profile.showBardBuffs, E.Config.profile.showPlayer, E.Config.profile.showTargetAuraBars = false, false, false
+	E.Config.profile.classPanels.BARD.tracker.showBardBuffs, E.Config.profile.showPlayer, E.Config.profile.showTargetAuraBars = false, false, false
 	test("party")
 	assert(E.TestMode.active.party and E.Group.wtPartyGroup._shown and not E.UnitEvents.roleUnit.party1 and not next(E.Roster.partyMembers))
 	local height = select(2, E.Group.GroupFrameSize("party")) + 2
@@ -1453,7 +1509,7 @@ do
 	assert(E.AuraBars.wtTargetAuraBars._shown and E.AuraBars.wtTargetAuraBarList[1].state.shown and E.Player.wtPlayerBuffs[1].state.shown)
 	assert(E.ClassBar.wtClassBar._shown and E.ClassBar.wtBardBuffsFrame._shown and E.ClassBar.wtBardBuffSlot.attackOwn.state.buffId)
 	assert(E.DataBars.wtExpBar._shown and E.DataBars.wtRepBar._shown and E.DataBars.wtSparkBar._shown)
-	assert(not E.UnitEvents.roleUnit.target and not E.Config.profile.showBardBuffs and not E.Config.profile.showPlayer)
+	assert(not E.UnitEvents.roleUnit.target and not E.Config.profile.classPanels.BARD.tracker.showBardBuffs and not E.Config.profile.showPlayer)
 	resetCounters()
 	counting = true
 	E.UnitMenu.OnReactionMuiUnitLmb({ active = true, sender = "PlayerGroup" })
@@ -1466,7 +1522,7 @@ do
 	assert(not E.UnitMenu.unitMenuActiveFrame and not EC["avatar.TargetSelf"] and not EC["avatar.SelectTarget"])
 	assert(not EC["object.RemoveBuff"] and not EC["common.GetStateManagedAddons"])
 	local slot = E.ClassBar.wtBardBuffSlot.attackOwn.slot
-	E.Config.profile.bardBuffsIconSize = 48
+	E.Config.profile.classPanels.BARD.tracker.bardBuffsIconSize = 48
 	E.Config.profile.auraBarTargetMax, E.Config.profile.auraBarTargetHeight, E.Config.profile.auraBarTargetWidth = 3, 26, 277
 	E.Config.ApplyAllRefresh()
 	assert(slot == E.ClassBar.wtBardBuffSlot.attackOwn.slot and slot._pl.sizeY == 48)
@@ -1906,7 +1962,7 @@ do
 	assert(reads == 3 and not E.ClassBar.NpClassResource() and not E.ClassBar.wtClassBar._shown
 		and not h.extras.ClassResource.w._shown, "id-only REMOVED clears both Drive displays")
 	world.objs[AVATAR].class = "PRIEST"
-	vars.PriestFaith, vars.PriestZeal = { id=3003, value=1 }, { id=3004, value=2, maxValue=5 }
+	vars.PriestFaith, vars.PriestZeal = { id=3003, value=1, maxValue=3 }, { id=3004, value=2, maxValue=5 }
 	E.ClassBar.RefreshClassBarOnAvatarCreated()
 	assert(E.ClassBar.NpClassResource() == "7/15")
 	vars.PriestFaith = nil
@@ -1919,6 +1975,14 @@ do
 	setTarget(target)
 	print("class resource variable lifecycle and filtering: passed")
 end
+
+assert(loadfile("tests/perf/class_panels.lua"))(world.objs[AVATAR], newWidget, child, platesForm, function(runCheck)
+	resetCounters()
+	counting = true
+	runCheck()
+	counting = false
+	return WC
+end)
 
 do
 	-- Keep the druid active through the unload test below.
@@ -1953,6 +2017,14 @@ do
 	FIRE(event, { id = 8888 })
 	FIRE("EVENT_VARIABLE_VALUE_CHANGED", { sysName = "Drive" })
 	assert(reads == start + 3 and widgetSeq == created, "one read per mana update, no rebuild")
+	E.TestMode.MuiTestCommand("class", "MAGE")
+	FIRE("EVENT_INTERFACE_TOGGLE", { toggleTarget = ENUM_InterfaceToggle_Target_All, hide = true })
+	pool = {value=150, limit=200}
+	FIRE(event, { id = AVATAR })
+	FIRE("EVENT_INTERFACE_TOGGLE", { toggleTarget = ENUM_InterfaceToggle_Target_All, hide = false })
+	assert(E.ClassBar.displayClass == "MAGE" and E.ClassBar.NpClassResource() == "150/200",
+		"showing the interface updates real mana during another class preview")
+	E.TestMode.MuiTestStop()
 	print("druid mana, missing data, zero, limit changes and stable widgets: passed")
 end
 
@@ -1974,14 +2046,27 @@ do
 	local shutdown = { name = "ModernUI", state = ADDON_STATE_UNLOADING }
 	FIRE("EVENT_ADDON_LOAD_STATE_CHANGED", { name = "Other", state = shutdown.state })
 	assert(not E.stopped)
+	E.Config.profile.useStockPlayer = true
+	local mount = child(platesForm, "Mount")
+	mount:Show(false)
+	E.Config.profile.useStockMount = false
+	local mana = E.Stock:Child(platesForm, "Avatar/Bars/Mana")
+	mana:Show(true)
+	E.Stock.ApplyStockPlates()
+	assert(not mana._shown and mana._notifications == 1)
 	FIRE("EVENT_ADDON_LOAD_STATE_CHANGED", shutdown)
+	assert(mana._shown and mana._notifications == 0, "return class resources on unload")
+	assert(not mount._shown and not stockStates.Raid and stockStates.Castbar and stockStates.Minimap,
+		"unload restores only widgets and addons switched off by ModernUI")
 	for _, name in ipairs({ "Party", "Target", "TargetsTarget" }) do
 		assert(child(platesForm, name)._notifications == 0, "release the stock " .. name .. " visibility subscription")
 	end
+	assert(not E.Config.BuildProfiles.Ready() and E.Config.BuildProfiles.active == nil)
 	assert(E.stopped and not E.Config.pendingRef and not frameHandler and not next(peOn))
 	assert(not next(E.Nameplates.seenUnits) and not next(E.Nameplates.returningCasters) and not next(E.Cast.mobCasts))
 	for name in pairs(reactions) do assert(not name:match("^mui_"), name) end
 	for _, r in ipairs(regs) do
+		assert(r.e ~= "EVENT_TALENTS_CHANGED" and r.e ~= "EVENT_AVATAR_UNLOCKS_CHANGED")
 		assert(r.e ~= "EVENT_GROUP_CHANGED" and r.e ~= "EVENT_UNIT_LEVEL_CHANGED" and r.e ~= "EVENT_UNITS_CHANGED"
 			and r.h ~= E.Group.OnGroupRaidDndPick and r.h ~= E.Stock.OnAddonLoadStateChanged, r.e)
 	end
@@ -2067,30 +2152,33 @@ end
 -- See docs/REVIEW-LIBACE-2.2.0.md for all three measurement runs.
 -- LibAce 2.2.2 removes idle avatar probes and single-listener recovery.
 -- Count recovery separately to preserve all five original metrics.
+-- Aura-only unit updates, bounded row selection and shared timer/HP labels.
+-- Compared with 3.23.0: S2 calls 23997 -> 17729, S3 80544 -> 70753,
+-- S4 26823 -> 24447. The event delivery count stays unchanged.
 local BUDGET = {
-	S1  = { engine =   1131, widget =    957, delivered =    20, frameMax =  72, windowMax =    72, recoveries =  0 },
-	S2  = { engine =  14367, widget =   9668, delivered =   696, frameMax = 159, windowMax =   243, recoveries =  2 },
-	S3  = { engine =  56397, widget =  26413, delivered = 13562, frameMax =  99, windowMax =   176, recoveries =  1 },
+	S1  = { engine =    971, widget =    957, delivered =    20, frameMax =  64, windowMax =    64, recoveries =  0 },
+	S2  = { engine =   9629, widget =   8100, delivered =   696, frameMax = 151, windowMax =   217, recoveries =  2 },
+	S3  = { engine =  46393, widget =  24360, delivered = 13562, frameMax =  88, windowMax =   129, recoveries =  1 },
 	-- Hiding the old aura holder immediately costs one call in the target-change window.
-	S3h = { engine =  19893, widget =   7774, delivered =  4384, frameMax = 116, windowMax =   210, recoveries =  2 },
-	S5  = { engine =   2607, widget =   2466, delivered =    42, frameMax = 132, windowMax =   197, recoveries = 11 },
-	S6  = { engine =   3789, widget =    970, delivered =   110, frameMax =  97, windowMax =   170, recoveries =  0 },
+	S3h = { engine =  14816, widget =   7044, delivered =  4384, frameMax = 108, windowMax =   181, recoveries =  2 },
+	S5  = { engine =   2352, widget =   2383, delivered =    42, frameMax = 116, windowMax =   187, recoveries = 11 },
+	S6  = { engine =   3645, widget =    970, delivered =   110, frameMax =  81, windowMax =   167, recoveries =  0 },
 	-- The queue now delivers the tail of each backlog. S7's heaviest window
 	-- drops from 742 to 715 calls even with the additional repaints.
-	S7  = { engine =  35735, widget =  15327, delivered =  9719, frameMax = 142, windowMax =   628, recoveries =  0 },
-	S8  = { engine =    794, widget =    559, delivered =  1133, frameMax = 113, windowMax =   684, recoveries =  0 },
-	S9  = { engine =   4036, widget =   2816, delivered =   500, frameMax = 105, windowMax =   126, recoveries =  0 },
+	S7  = { engine =  26997, widget =  14120, delivered =  9719, frameMax = 119, windowMax =   606, recoveries =  0 },
+	S8  = { engine =    664, widget =    542, delivered =  1133, frameMax =  97, windowMax =   611, recoveries =  0 },
+	S9  = { engine =   3396, widget =   2816, delivered =   500, frameMax =  89, windowMax =   110, recoveries =  0 },
 	-- S4 added at 2d55c5c (its baseline: nameplate work untouched so far).
 	-- widget 10722 -> 10760: the layout of a plate now places the HP text too
 	-- (to the right of the bar, the name line is the name's) - two calls per
 	-- layout pass, none per tick.
-	S4  = { engine =  17348, widget =   9529, delivered =   160, frameMax =  87, windowMax =   617, recoveries = 10 },
+	S4  = { engine =  15924, widget =   8523, delivered =   160, frameMax =  84, windowMax =   557, recoveries = 10 },
 	-- The 18.0 slot snapshot reduces engine calls from 11602 to 10678.
 	-- The heaviest window still creates and paints the opening's first cells.
-	S10 = { engine =   9632, widget =   9517, delivered =   894, frameMax =  78, windowMax =  4303, recoveries =  0 },
-	S11 = { engine =   1391, widget =    733, delivered =    20, frameMax =  33, windowMax =    33, recoveries =  0 },
-	S13 = { engine =   1163, widget =   2731, delivered =    20, frameMax =  27, windowMax =    41, recoveries =  0 },
-	S12 = { engine =  11988, widget =   2972, delivered =  2190, frameMax =  86, windowMax =   223, recoveries =  0 },
+	S10 = { engine =   9140, widget =   9517, delivered =   894, frameMax =  67, windowMax =  4303, recoveries =  0 },
+	S11 = { engine =   1347, widget =    733, delivered =    20, frameMax =  31, windowMax =    31, recoveries =  0 },
+	S13 = { engine =   1163, widget =   2723, delivered =    20, frameMax =  27, windowMax =    41, recoveries =  0 },
+	S12 = { engine =   9950, widget =   2692, delivered =  2190, frameMax =  86, windowMax =   176, recoveries =  0 },
 }
 local METRICS = { "engine", "widget", "delivered", "frameMax", "windowMax", "recoveries" }
 

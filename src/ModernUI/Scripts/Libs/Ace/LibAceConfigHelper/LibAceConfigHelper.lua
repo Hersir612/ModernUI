@@ -17,16 +17,15 @@
 --     renderer has no LSM30_* widget and falls back to a plain dropdown.
 --------------------------------------------------------------------------------
 
-local MAJOR, MINOR = "LibAceConfigHelper", 1
+local MAJOR, MINOR = "LibAceConfigHelper", 2
 local ACH = LibStub:NewLibrary(MAJOR, MINOR)
 if not ACH then return end
 
-local LSM = LibStub("LibSharedMedia-3.0", true)
 local type, pairs = type, pairs
 
 -- Allods text bodies expose only a `shadow` attribute (no outline / monochrome),
 -- so the font-flag dropdown is trimmed to what actually renders on this engine.
-ACH.FontValues = {
+ACH.FontValues = ACH.FontValues or {
 	NONE   = "None",
 	SHADOW = "Shadow",
 }
@@ -121,8 +120,10 @@ end
 
 -- LSM may be absent in a lean consumer -> empty values (a harmless empty select).
 local function mediaValues(mediatype)
-	if not LSM then return {} end
-	return function() return LSM:HashTable(mediatype) end
+	return function()
+		local media = LibStub("LibSharedMedia-3.0", true)
+		return media and media:HashTable(mediatype) or {}
+	end
 end
 
 local function SharedMediaSelect(controlType, name, desc, order, values, width, get, set, disabled, hidden)

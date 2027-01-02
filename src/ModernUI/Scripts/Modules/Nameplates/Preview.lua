@@ -41,26 +41,22 @@ local function sampleLayout( h, utype, mode, target, boss, now )
 	local scale = h.sampleCast and s.npCastScale or mode == "aggro" and s.npThreatScale or 1
 	local w, bh = NP.NpGeomFor( utype, target, boss, scale )
 	h.unitType = utype
+	local class = utype == "ENEMY_PLAYER" and "MAGE" or utype == "FRIENDLY_PLAYER" and "PRIEST"
+	h.detailText = class and s.npGuild and L.NP_PREVIEW_GUILD or nil
 	NP.ops.setLayout( h, NP.NpHpTextOn( utype ), false, nameOnly, w, bh )
 	NP.ops.setNameOnly( h, nameOnly )
 	NP.ops.setMark( h, mode == "hover" and "hover" or target and "target" or nil )
-	local name = L[ "CFG_NP_T_" .. utype ] .. (s.npShowLevel and " 115" or "")
-	local css = NP.NameTint(utype)
-	if not css and s.npClassColors then
-		if utype == "ENEMY_PLAYER" then css = E.Units.CLASS_CSS.MAGE end
-		if utype == "FRIENDLY_PLAYER" then css = E.Units.CLASS_CSS.PRIEST end
-	end
-	css = css or (s.npLevelDiffColor and "ColorYellow" or "ColorWhite")
+	local name = L[ "CFG_NP_T_" .. utype ]
+	local css = NP.NameColor( utype, class )
 	if mode == "aggro" then
 		if nameOnly or s.npThreatMode == "name" then css = "ColorRed"
 		elseif s.npThreatMode == "border" then
 			NP.view.outline( h, "Aggro", s.colors.npThreatBad, h.pad+1, h.barY, w-2, bh, 2 )
 		end
 	end
-	NP.NpSetName( h, name, css )
+	NP.NpSetName( h, name, css, s.npShowLevel and 115 or nil, 115, boss and s.npQualityMark and "++" or "" )
 	h.nameW:Show( s.npShowName or nameOnly )
 	sampleAuras( h, utype, now )
-	local class = utype == "ENEMY_PLAYER" and "MAGE" or utype == "FRIENDLY_PLAYER" and "PRIEST"
 	if class and s.npClassBadge then
 		NP.rules.showBadge( h, E.Group.MuiClassMark( class ), s.classColors[ class ] )
 	elseif boss and s.npQualityBadge then
@@ -68,6 +64,7 @@ local function sampleLayout( h, utype, mode, target, boss, now )
 	end
 	if s.npDistance then NP.view.label( h, "Range", "12 m", 2, h.nameY, 65, 12, "right" ) end
 	NP.rules.showResource( h, target )
+	NP.view.detail( h )
 	if h.sampleCast then NP.ops.castShow( h, true ) end
 	NP.ops.setShown( h, true )
 	return NP.NpBoxHeight( bh, nameOnly, false, h )

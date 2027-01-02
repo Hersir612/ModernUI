@@ -11,7 +11,7 @@
 		<Item href="AceGUIFieldMulti.(WidgetPanel).xdb" />
 		<Item href="AceGUIMultiOk.(WidgetButton).xdb" />
 	</Children>
-	<BackLayer href="/Mods/SampleCommon/Elements/Corks/EmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
+	<BackLayer href="AceGUIEmptyScalingLayer.(WidgetLayerSimpleTexture).xdb" />
 	<Placement>
 		<QuantumScale>false</QuantumScale>
 		<X><Align>WIDGET_ALIGN_LOW</Align><Pos>0</Pos><HighPos>0</HighPos><Size>200</Size></X>
